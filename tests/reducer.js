@@ -4,6 +4,7 @@ const {
 	secsToMs,
 	getLowPriorityOptions,
 	getLowPriorityReason,
+	getNoteId,
 } = require('../src/renderer/lib/helpers');
 
 const reducer = createReducer('');
@@ -425,6 +426,42 @@ describe('reducer', function () {
 				action
 			);
 			expect(result.notes[1]).toBe(other);
+		});
+	});
+
+	describe('MARK_ALL_NOTES_SEEN', function () {
+		const makeNote = (id, props) => ({
+			id,
+			gitnewsAccountId: 'acc1',
+			api: {},
+			unread: true,
+			gitnewsSeen: false,
+			...props,
+		});
+
+		it('marks every note seen', function () {
+			const notes = [makeNote('a1'), makeNote('a2', { gitnewsSeen: true })];
+			const result = reducer({ notes }, { type: 'MARK_ALL_NOTES_SEEN' });
+			expect(result.notes.every((note) => note.gitnewsSeen)).toBe(true);
+		});
+
+		it('remembers which unread notes were unseen', function () {
+			const notes = [
+				makeNote('a1'),
+				makeNote('a2', { gitnewsSeen: true }),
+				makeNote('a3', { unread: false }),
+			];
+			const result = reducer({ notes }, { type: 'MARK_ALL_NOTES_SEEN' });
+			expect(result.newSinceOpenNoteIds).toEqual([getNoteId(notes[0])]);
+		});
+
+		it('forgets the previous unseen notes when opened again', function () {
+			const first = reducer(
+				{ notes: [makeNote('a1')] },
+				{ type: 'MARK_ALL_NOTES_SEEN' }
+			);
+			const second = reducer(first, { type: 'MARK_ALL_NOTES_SEEN' });
+			expect(second.newSinceOpenNoteIds).toEqual([]);
 		});
 	});
 

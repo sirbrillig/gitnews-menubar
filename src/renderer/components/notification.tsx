@@ -100,6 +100,15 @@ export default function Notification({
 	});
 	const lowPriorityReason = getLowPriorityReason(note, lowPriorityOptions);
 	const isLowPriority = Boolean(lowPriorityReason);
+	// Low priority notes don't change the icon, so they aren't what the user
+	// opened the app to find.
+	const isNewSinceOpen =
+		useSelector((state: AppReduxState) =>
+			(state.newSinceOpenNoteIds ?? []).includes(getNoteId(note))
+		) &&
+		isUnread &&
+		!isLowPriority &&
+		!isMuted;
 	const dispatch = useDispatch();
 	const [isPreviewOpen, setPreviewOpen] = React.useState(false);
 
@@ -195,6 +204,10 @@ export default function Notification({
 			? ['notification--multi-mark-unread-clicked']
 			: []),
 		...getNoteClasses({ isUnread, isMuted, isInvalid, isLowPriority }),
+		// The multi-open states use the same edge, so let them take over.
+		...(isNewSinceOpen && !isMultiOpenMode && !queuedAction
+			? ['notification--new-since-open']
+			: []),
 	];
 	const { ref: noteRef, viewTransitionName } = useVisibleViewTransitionName(
 		`note-${getNoteId(note).replace(/[^\w-]/g, '_')}`
