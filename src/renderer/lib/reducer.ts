@@ -81,6 +81,7 @@ const initialState: AppReduxState = {
 	isAutoLoadEnabled: false,
 	filterType: 'all',
 	appVisible: false,
+	newSinceOpenNoteIds: [],
 	isDemoMode: false,
 	isLogging: false,
 	isTokenInvalid: false,
@@ -321,6 +322,9 @@ export function createReducer() {
 					),
 				};
 			case 'MARK_ALL_NOTES_SEEN': {
+				const newSinceOpenNoteIds = state.notes
+					.filter((note) => note.api && note.unread && !note.gitnewsSeen)
+					.map(getNoteId);
 				const notes = state.notes
 					.filter((x) => x.api)
 					.map((note) => ({
@@ -328,7 +332,7 @@ export function createReducer() {
 						gitnewsSeen: true,
 						gitnewsSeenAt: Date.now(),
 					}));
-				return { ...state, notes };
+				return { ...state, notes, newSinceOpenNoteIds };
 			}
 			case 'SET_INITIAL_ACCOUNTS':
 			case 'SET_ACCOUNTS':

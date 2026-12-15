@@ -74,6 +74,11 @@ export interface AppReduxState {
 	isAutoLoadEnabled: boolean;
 	filterType: FilterType;
 	appVisible: boolean;
+	/**
+	 * Notes that were unseen when the app was last opened, so they can be
+	 * highlighted after opening the app marks them seen.
+	 */
+	newSinceOpenNoteIds: string[];
 	isDemoMode: boolean;
 	isLogging: boolean;
 	isTokenInvalid: boolean;
