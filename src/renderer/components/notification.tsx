@@ -238,7 +238,13 @@ export default function Notification({
 		? getWorkflowRunBadge(note.workflowRun.conclusion)
 		: {
 				iconType: isMerged || isClosed ? 'checkmark-circle' : 'chat',
-				iconText: isMerged || isClosed ? 'closed' : isDraft ? 'draft' : 'open',
+				iconText: isMerged
+					? 'merged'
+					: isClosed
+						? 'closed'
+						: isDraft
+							? 'draft'
+							: 'open',
 				iconClasses: [
 					'notification__type',
 					...(isClosed && !isMerged ? ['notification__type--closed'] : []),
