@@ -8,6 +8,7 @@ import { createFetcher } from '../lib/gitnews-fetcher';
 import { electronMiddleware } from '../lib/electron-middleware';
 import { configMiddleware } from '../lib/config-middleware';
 import { createGitHubMiddleware } from '../lib/github-middleware';
+import { priorityLogMiddleware } from '../lib/priority-log-middleware';
 import { createMainStorage } from '../lib/main-storage';
 import type { AppReduxState } from '../types';
 
@@ -60,6 +61,8 @@ export const store = createStore(
 		electronMiddleware,
 		githubMiddleware,
 		fetcher,
+		// After the fetcher, which sends fetched notes only to later middleware.
+		priorityLogMiddleware,
 		logger
 	)
 );
