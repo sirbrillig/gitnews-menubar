@@ -188,6 +188,13 @@ export interface Note {
 	mentionFoundSince?: number;
 
 	/**
+	 * Set to the `mentionsSince` timestamp of the BasicNote if someone else
+	 * replied after that time to a review comment thread started by the
+	 * account's user.
+	 */
+	replyFoundSince?: number;
+
+	/**
 	 * True if the account's user created the issue or pull request.
 	 */
 	authoredByYou?: boolean;
@@ -279,7 +286,7 @@ export interface BasicNote {
 	/**
 	 * Number of milliseconds since the epoc. If set, enriching the note will
 	 * look through all comments and reviews made after this time for a mention
-	 * of the account's user.
+	 * of the account's user or a reply to one of their review comments.
 	 */
 	mentionsSince?: number;
 }

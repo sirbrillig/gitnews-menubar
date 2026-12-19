@@ -135,3 +135,58 @@ export function getLatestReviewComment(
 	}
 	return latest;
 }
+
+export interface ReplySearchResult {
+	/**
+	 * True if one of the comments replies to a thread the user started.
+	 */
+	found: boolean;
+	/**
+	 * IDs of the first comments of threads that others replied to but which
+	 * are not among the comments, so their authors are unknown.
+	 */
+	unknownThreadIds: number[];
+}
+
+/**
+ * Look for review comments created at or after `since` by someone other than
+ * the user that reply to a review thread the user started.
+ *
+ * Every reply in a thread has the thread's first comment as its
+ * `in_reply_to_id`, so this finds all the replies in the thread, including a
+ * reply that follows another reply, and not only the latest comment.
+ */
+export function findReviewRepliesToUser(
+	comments: RawReviewComment[],
+	login: string,
+	since: number
+): ReplySearchResult {
+	const lowerLogin = login.toLowerCase();
+	const commentsById = new Map(
+		comments.flatMap((comment) => (comment.id ? [[comment.id, comment]] : []))
+	);
+	const threadIds = new Set(
+		comments
+			.filter(
+				(comment) =>
+					comment.in_reply_to_id &&
+					comment.user?.login?.toLowerCase() !== lowerLogin &&
+					// The request finds comments updated since then, which includes
+					// older comments that were edited.
+					Date.parse(comment.created_at ?? '') >= since
+			)
+			.map((comment) => comment.in_reply_to_id as number)
+	);
+	const unknownThreadIds: number[] = [];
+	for (const threadId of threadIds) {
+		const firstComment = commentsById.get(threadId);
+		if (!firstComment) {
+			unknownThreadIds.push(threadId);
+			continue;
+		}
+		if (firstComment.user?.login?.toLowerCase() === lowerLogin) {
+			return { found: true, unknownThreadIds: [] };
+		}
+	}
+	return { found: false, unknownThreadIds };
+}
