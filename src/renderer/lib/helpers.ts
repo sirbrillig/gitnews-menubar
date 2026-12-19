@@ -185,7 +185,8 @@ export function isNoteLowPriority(
  * patterns, or if it is unread again only because of activity shortly after
  * the user dismissed it (marked it read without opening it). That activity is
  * probably minor (a pushed commit, a rebase, an automated review). A new
- * mention overrides all of these.
+ * mention overrides all of these, and so does a reply to one of the user's
+ * review comments since the note was dismissed.
  *
  * Since comment patterns only look at the latest comment, a note that is low
  * priority because of a matching comment (like one from a bot) becomes normal
@@ -217,7 +218,7 @@ export function getLowPriorityReason(
 	if (note.gitnewsMarkedUnread) {
 		return undefined;
 	}
-	if (hasNewMention(note)) {
+	if (hasNewMention(note) || hasNewReply(note)) {
 		return undefined;
 	}
 	if (
@@ -292,6 +293,16 @@ function hasNewMention(note: Note): boolean {
 		return true;
 	}
 	return false;
+}
+
+/**
+ * Return true if someone replied to one of the user's review comments since
+ * the note was dismissed.
+ */
+function hasNewReply(note: Note): boolean {
+	return Boolean(
+		note.gitnewsDismissedAt && note.replyFoundSince === note.gitnewsDismissedAt
+	);
 }
 
 /**

@@ -204,6 +204,23 @@ describe('isNoteLowPriority()', function () {
 		).toBe(true);
 	});
 
+	it('returns false if a reply to the user was found since the dismissal', function () {
+		expect(
+			isNoteLowPriority(
+				makeNote({
+					replyFoundSince: dismissedAt,
+					api: { notification: { reason: 'review_requested' } },
+				})
+			)
+		).toBe(false);
+	});
+
+	it('returns true if a reply to the user was found since an older dismissal', function () {
+		expect(
+			isNoteLowPriority(makeNote({ replyFoundSince: dismissedAt - 1000 }))
+		).toBe(true);
+	});
+
 	it('returns true if the note was already a mention when dismissed', function () {
 		expect(
 			isNoteLowPriority(
@@ -510,6 +527,21 @@ describe('getLowPriorityReason()', function () {
 					gitnewsDismissedReason: 'mention',
 					mentionFoundSince: dismissedAt,
 					api: { notification: { reason: 'mention' } },
+				}),
+				{ titlePatterns }
+			)
+		).toBeUndefined();
+	});
+
+	it('returns undefined for a reply to the user after the note was dismissed', function () {
+		const dismissedAt = Date.parse('2026-09-01T12:00:00Z');
+		expect(
+			getLowPriorityReason(
+				makeNote({
+					gitnewsDismissedAt: dismissedAt,
+					gitnewsDismissedReason: 'review_requested',
+					replyFoundSince: dismissedAt,
+					api: { notification: { reason: 'review_requested' } },
 				}),
 				{ titlePatterns }
 			)

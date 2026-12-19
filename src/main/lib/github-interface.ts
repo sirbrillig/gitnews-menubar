@@ -10,6 +10,7 @@ import { isPublicGithubServerUrl } from './server-url';
 import {
 	doesActivityExplainUpdate,
 	findReviewForUpdate,
+	findReviewRepliesToUser,
 	getLatestReviewComment,
 	type RawReview,
 	type RawReviewComment,
@@ -225,6 +226,9 @@ interface CommentData {
 
 // The login of the user who owns each account's token, keyed by account.
 const viewerLogins = new Map<string, string>();
+// The author of a review comment never changes, so remember it to avoid
+// fetching the same comment again.
+const reviewCommentAuthors = new Map<string, string>();
 
 /**
  * Return a short description of a failed request (eg: "404 Not Found") for
@@ -597,6 +601,7 @@ async function getReviewDataForNotification(
 	if (!reviewExcerpt && review.id) {
 		const reviewCommentData = await getReviewCommentData(
 			octokit,
+			account,
 			pullPath,
 			review.id,
 			viewerLogin
@@ -768,6 +773,7 @@ async function getTimelineDataForNotification(
  */
 async function getReviewCommentData(
 	octokit: Octokit,
+	account: AccountInfo,
 	pullPath: string,
 	reviewId: number,
 	viewerLogin: string | undefined
@@ -803,6 +809,7 @@ async function getReviewCommentData(
 		isReply && viewerLogin
 			? await isReviewCommentByUser(
 					octokit,
+					account,
 					pullPath,
 					comment.in_reply_to_id as number,
 					viewerLogin
@@ -822,15 +829,24 @@ async function getReviewCommentData(
  */
 async function isReviewCommentByUser(
 	octokit: Octokit,
+	account: AccountInfo,
 	pullPath: string,
 	commentId: number,
 	login: string
 ): Promise<boolean> {
 	// Review comments are fetched by ID from the repo, not the pull request.
 	const commentPath = pullPath.replace(/\/\d+$/, `/comments/${commentId}`);
+	const cacheKey = `${account.id}|${commentPath}`;
+	const cachedLogin = reviewCommentAuthors.get(cacheKey);
+	if (cachedLogin) {
+		return cachedLogin.toLowerCase() === login.toLowerCase();
+	}
 	try {
 		const response = await octokit.request(`GET ${commentPath}`, {});
 		const commentLogin = (response.data as RawReviewComment)?.user?.login;
+		if (commentLogin) {
+			reviewCommentAuthors.set(cacheKey, commentLogin);
+		}
 		return commentLogin?.toLowerCase() === login.toLowerCase();
 	} catch (error) {
 		logMessage(
@@ -869,69 +885,124 @@ function getThreadPathsForSubject(
 	};
 }
 
+interface ActivitySearchResult {
+	/**
+	 * True if a comment, review comment, or review mentions the user.
+	 */
+	hasMention: boolean;
+	/**
+	 * True if someone else replied to a review comment thread the user started.
+	 */
+	hasReplyToYou: boolean;
+}
+
 /**
- * Return true if any comment, review comment, or review on the notification's
- * subject made after `since` mentions the user.
+ * Search the comments, review comments, and reviews on the notification's
+ * subject made after `since` for a mention of the user or a reply to one of
+ * the user's review comments.
  *
- * This finds mentions that the latest comment alone would miss, like a
- * mention followed by a bot comment, or a mention added by an edit.
+ * This finds activity that the latest comment alone would miss, like a
+ * mention followed by a bot comment, a mention added by an edit, or a reply
+ * to the user followed by a push.
  */
-async function hasMentionSince(
+async function searchActivitySince(
 	octokit: Octokit,
 	account: AccountInfo,
 	notification: RawNotification,
 	since: number,
 	viewerLogin: string
-): Promise<boolean> {
+): Promise<ActivitySearchResult> {
 	const paths = notification.subject.url
 		? getThreadPathsForSubject(account, notification.subject.url)
 		: undefined;
 	if (!paths) {
-		return false;
+		return { hasMention: false, hasReplyToYou: false };
 	}
 	const sinceIso = new Date(since).toISOString();
-	const requests: Promise<RawMentionCandidate[]>[] = [
-		octokit
-			.request(`GET ${paths.issuePath}/comments`, {
-				since: sinceIso,
-				per_page: 100,
-			})
-			.then((response) => response.data as RawMentionCandidate[]),
-	];
-	if (paths.pullPath) {
-		requests.push(
-			octokit
+	const issueCommentsRequest = octokit
+		.request(`GET ${paths.issuePath}/comments`, {
+			since: sinceIso,
+			per_page: 100,
+		})
+		.then((response) => response.data as RawMentionCandidate[]);
+	const reviewCommentsRequest: Promise<RawReviewComment[]> = paths.pullPath
+		? octokit
 				.request(`GET ${paths.pullPath}/comments`, {
 					since: sinceIso,
 					per_page: 100,
 				})
-				.then((response) => response.data as RawMentionCandidate[])
-		);
-		// Reviews cannot be filtered by date in the request.
-		requests.push(
-			getReviewsForPull(octokit, paths.pullPath).then((reviews) =>
+				.then((response) => response.data as RawReviewComment[])
+		: Promise.resolve([]);
+	// Reviews cannot be filtered by date in the request.
+	const reviewsRequest: Promise<RawMentionCandidate[]> = paths.pullPath
+		? getReviewsForPull(octokit, paths.pullPath).then((reviews) =>
 				reviews.filter(
 					(review) =>
 						review.submitted_at && Date.parse(review.submitted_at) >= since
 				)
 			)
-		);
-	}
+		: Promise.resolve([]);
 	// If one request fails, still check the results of the others.
-	const results = await Promise.allSettled(requests);
+	const results = await Promise.allSettled([
+		issueCommentsRequest,
+		reviewCommentsRequest,
+		reviewsRequest,
+	]);
 	if (results.some((result) => result.status === 'rejected')) {
 		logMessage(
-			`Failed to search for some mentions in ${paths.issuePath} (${notification.subject.url})`,
+			`Failed to search for some mentions and replies in ${paths.issuePath} (${notification.subject.url})`,
 			'error'
 		);
 	}
-	return results
+	const hasMention = results
 		.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
 		.some(
-			(item) =>
+			(item: RawMentionCandidate) =>
 				item.user?.login?.toLowerCase() !== viewerLogin.toLowerCase() &&
 				doesTextMentionUser(item.body, viewerLogin)
 		);
+	const reviewComments =
+		results[1].status === 'fulfilled' ? results[1].value : [];
+	const hasReplyToYou = paths.pullPath
+		? await hasReviewReplyToUser(
+				octokit,
+				account,
+				paths.pullPath,
+				reviewComments,
+				since,
+				viewerLogin
+			)
+		: false;
+	return { hasMention, hasReplyToYou };
+}
+
+/**
+ * Return true if any of the review comments made after `since` replies to a
+ * review comment thread the user started.
+ */
+async function hasReviewReplyToUser(
+	octokit: Octokit,
+	account: AccountInfo,
+	pullPath: string,
+	comments: RawReviewComment[],
+	since: number,
+	viewerLogin: string
+): Promise<boolean> {
+	const { found, unknownThreadIds } = findReviewRepliesToUser(
+		comments,
+		viewerLogin,
+		since
+	);
+	if (found) {
+		return true;
+	}
+	// The thread usually started before `since`, so look up who started it.
+	const results = await Promise.all(
+		unknownThreadIds.map((threadId) =>
+			isReviewCommentByUser(octokit, account, pullPath, threadId, viewerLogin)
+		)
+	);
+	return results.some(Boolean);
 }
 
 interface SubjectData {
@@ -1081,6 +1152,7 @@ function buildNoteFromData({
 	subjectData,
 	workflowRun,
 	mentionFoundSince,
+	replyFoundSince,
 	viewerLogin,
 }: {
 	account: AccountInfo;
@@ -1089,6 +1161,7 @@ function buildNoteFromData({
 	subjectData: SubjectData;
 	workflowRun?: WorkflowRunInfo;
 	mentionFoundSince?: number;
+	replyFoundSince?: number;
 	viewerLogin?: string;
 }): Note {
 	commentData = withPullAuthorAsPusher(
@@ -1124,6 +1197,7 @@ function buildNoteFromData({
 		gitnewsHydrationFailed: commentData.failed === true || undefined,
 		latestCommentMentionsYou: commentData.commentMentionsViewer,
 		mentionFoundSince,
+		replyFoundSince,
 		authoredByYou: Boolean(
 			viewerLogin &&
 				subjectData.subjectAuthorLogin?.toLowerCase() ===
@@ -1354,33 +1428,34 @@ export async function enrichNotificationsForAccount(
 			notification
 		);
 		const mentionsSince = basicNote.mentionsSince;
-		const mentionPromise =
+		const activityPromise: Promise<ActivitySearchResult> =
 			mentionsSince && viewerLogin
-				? hasMentionSince(
+				? searchActivitySince(
 						octokit,
 						account,
 						notification,
 						mentionsSince,
 						viewerLogin
 					)
-				: Promise.resolve(false);
+				: Promise.resolve({ hasMention: false, hasReplyToYou: false });
 		const promise = Promise.all([
 			commentPromise,
 			subjectPromise,
-			mentionPromise,
+			activityPromise,
 		]).catch((err) => {
 			throw err;
 		});
 		promises.push(promise);
 		promise
-			.then(([commentData, subjectData, hasNewMention]) => {
+			.then(([commentData, subjectData, activity]) => {
 				notes.push(
 					buildNoteFromData({
 						account,
 						notification,
 						commentData,
 						subjectData,
-						mentionFoundSince: hasNewMention ? mentionsSince : undefined,
+						mentionFoundSince: activity.hasMention ? mentionsSince : undefined,
+						replyFoundSince: activity.hasReplyToYou ? mentionsSince : undefined,
 						viewerLogin,
 					})
 				);

@@ -85,6 +85,12 @@ export function formatLowPriorityChange({
 		`latest comment: ${note.commentUrl || 'none'}`,
 		`latestCommentMentionsYou: ${note.latestCommentMentionsYou === true}`,
 	];
+	if (note.mentionFoundSince) {
+		details.push(`mention found since ${formatTime(note.mentionFoundSince)}`);
+	}
+	if (note.replyFoundSince) {
+		details.push(`reply found since ${formatTime(note.replyFoundSince)}`);
+	}
 	if (note.gitnewsPriorityOverride) {
 		details.push(`override: ${note.gitnewsPriorityOverride.priority}`);
 	}
