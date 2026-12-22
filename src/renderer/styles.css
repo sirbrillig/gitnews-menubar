@@ -1344,6 +1344,7 @@ header h1 {
 
 .notification__main-content {
 	flex: 1;
+	min-width: 0;
 	display: flex;
 	gap: 12px;
 	cursor: pointer;
