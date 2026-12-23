@@ -28,6 +28,7 @@ import {
 	ActionMarkUnread,
 	ActionUndoMarkNotesRead,
 	ActionSetMarkReadUndoEnabled,
+	ActionSetKeyboardShortcutsEnabled,
 	ActionDismissMarkedReadNotice,
 	ActionMarkRead,
 	RecentlyMarkedRead,
@@ -115,6 +116,7 @@ const initialState: AppReduxState = {
 	isSnoozedCollapsed: true,
 	isDetectedMentionsFilterEnabled: true,
 	isMarkReadUndoEnabled: true,
+	isKeyboardShortcutsEnabled: false,
 	dismissedFeatureTips: [],
 	lastFeatureTipDismissedAt: false,
 };
@@ -598,6 +600,8 @@ export function createReducer() {
 			}
 			case 'SET_DETECTED_MENTIONS_FILTER_ENABLED':
 				return { ...state, isDetectedMentionsFilterEnabled: action.isEnabled };
+			case 'SET_KEYBOARD_SHORTCUTS_ENABLED':
+				return { ...state, isKeyboardShortcutsEnabled: action.isEnabled };
 			case 'SET_MARK_READ_UNDO_ENABLED':
 				return {
 					...state,
@@ -734,6 +738,12 @@ export function markRead(
 	source?: MarkReadSource
 ): ActionMarkRead {
 	return { type: 'MARK_NOTE_READ', token, note, source };
+}
+
+export function setKeyboardShortcutsEnabled(
+	isEnabled: boolean
+): ActionSetKeyboardShortcutsEnabled {
+	return { type: 'SET_KEYBOARD_SHORTCUTS_ENABLED', isEnabled };
 }
 
 export function setMarkReadUndoEnabled(

@@ -110,6 +110,22 @@ describe('reducer', function () {
 		});
 	});
 
+	describe('SET_KEYBOARD_SHORTCUTS_ENABLED', function () {
+		it('is disabled by default', function () {
+			const result = reducer(undefined, { type: 'UNKNOWN' });
+			expect(result.isKeyboardShortcutsEnabled).toBe(false);
+		});
+
+		it('changes the setting', function () {
+			const action = {
+				type: 'SET_KEYBOARD_SHORTCUTS_ENABLED',
+				isEnabled: true,
+			};
+			const result = reducer({ isKeyboardShortcutsEnabled: false }, action);
+			expect(result.isKeyboardShortcutsEnabled).toBe(true);
+		});
+	});
+
 	describe('SET_LOW_PRIORITY_COLLAPSED', function () {
 		it('is expanded by default', function () {
 			const result = reducer(undefined, { type: 'UNKNOWN' });

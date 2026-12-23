@@ -18,6 +18,7 @@ import type {
 	NotePriorityOverride,
 	NoteSnooze,
 	AppUpdate,
+	ContextMenuPosition,
 } from '../shared-types';
 
 export type {
@@ -30,6 +31,7 @@ export type {
 	NotePriorityOverride,
 	NoteSnooze,
 	AppUpdate,
+	ContextMenuPosition,
 };
 
 export type FilterType = NoteReason | 'all';
@@ -108,6 +110,7 @@ export interface AppReduxState {
 	isSnoozedCollapsed: boolean;
 	isDetectedMentionsFilterEnabled: boolean;
 	isMarkReadUndoEnabled: boolean;
+	isKeyboardShortcutsEnabled: boolean;
 	dismissedFeatureTips: FeatureTipId[];
 	lastFeatureTipDismissedAt: false | number;
 }
@@ -150,6 +153,10 @@ export type ActionMarkRead = {
 	source?: MarkReadSource;
 };
 export type ActionMarkUnread = { type: 'MARK_NOTE_UNREAD'; note: Note };
+export type ActionSetKeyboardShortcutsEnabled = {
+	type: 'SET_KEYBOARD_SHORTCUTS_ENABLED';
+	isEnabled: boolean;
+};
 export type ActionSetMarkReadUndoEnabled = {
 	type: 'SET_MARK_READ_UNDO_ENABLED';
 	isEnabled: boolean;
@@ -333,6 +340,7 @@ export type AppReduxAction =
 	| ActionMarkUnread
 	| ActionUndoMarkNotesRead
 	| ActionSetMarkReadUndoEnabled
+	| ActionSetKeyboardShortcutsEnabled
 	| ActionDismissMarkedReadNotice
 	| ActionUnsubscribeNote
 	| ActionUndoUnsubscribeNote
@@ -460,7 +468,14 @@ export interface MainBridge {
 	 * Show a native context menu and resolve with the `id` of the chosen item,
 	 * or null if the menu was closed without choosing one.
 	 */
-	showContextMenu: (items: ContextMenuItem[]) => Promise<string | null>;
+	/**
+	 * Show a menu at the position, or at the mouse if there is none, and
+	 * resolve with the chosen item's id, or null if nothing was chosen.
+	 */
+	showContextMenu: (
+		items: ContextMenuItem[],
+		position?: ContextMenuPosition
+	) => Promise<string | null>;
 	/**
 	 * Ask the user where to save the exported low priority patterns and write
 	 * them there. Resolves with false if the user cancels.

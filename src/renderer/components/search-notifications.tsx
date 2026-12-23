@@ -34,8 +34,16 @@ function SearchField({
 				placeholder="Search"
 				onChange={(event) => setSearchTo(event.target.value)}
 				onKeyDown={(event) => {
+					// Leave the field so keyboard shortcuts work on the results.
+					if (event.key === 'Enter') {
+						event.currentTarget.blur();
+					}
 					if (event.key === 'Escape') {
-						setSearchTo('');
+						if (searchValue) {
+							setSearchTo('');
+						} else {
+							event.currentTarget.blur();
+						}
 					}
 				}}
 				value={searchValue}
