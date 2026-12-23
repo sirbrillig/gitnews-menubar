@@ -18,6 +18,7 @@ import {
 } from '../types';
 import type { ReviewState, WorkflowRunConclusion } from '../../shared-types';
 import { ImageWithBackup } from './image-with-backup';
+import type { NoteCommands } from '../lib/list-shortcuts';
 import {
 	getNoteId,
 	getLowPriorityReason,
@@ -64,6 +65,8 @@ export default function Notification({
 	queueNoteAction,
 	queuedAction,
 	tip,
+	isSelected,
+	registerCommands,
 }: {
 	note: Note;
 	openUrl: OpenUrl;
@@ -81,6 +84,15 @@ export default function Notification({
 	isMultiOpenMode: boolean;
 	queueNoteAction: (note: Note, action: QueuedAction) => void;
 	queuedAction?: QueuedAction;
+	/**
+	 * True if the note is selected for keyboard shortcuts.
+	 */
+	isSelected?: boolean;
+	/**
+	 * Receives the actions that keyboard shortcuts can perform on this note, or
+	 * null when they are no longer available.
+	 */
+	registerCommands?: (noteId: string, commands: NoteCommands | null) => void;
 	/**
 	 * A tip about this note, shown inside it so it is clear which note it is
 	 * about.
@@ -220,6 +232,7 @@ export default function Notification({
 		...(isNewSinceOpen && !isMultiOpenMode && !queuedAction
 			? ['notification--new-since-open']
 			: []),
+		...(isSelected ? ['notification--selected'] : []),
 	];
 	const { ref: noteRef, viewTransitionName } = useVisibleViewTransitionName(
 		`note-${getNoteId(note).replace(/[^\w-]/g, '_')}`
@@ -286,11 +299,26 @@ export default function Notification({
 		setPreviewOpen(false);
 		setUnsubscribeRequested(note);
 	};
+	// Where to show a menu opened from the keyboard, since the mouse may be
+	// anywhere: below the actions button, like clicking it.
+	const getKeyboardMenuPosition = () => {
+		const element =
+			noteRef.current?.querySelector('.notification__actions-menu') ??
+			noteRef.current;
+		if (!element) {
+			return undefined;
+		}
+		const rect = element.getBoundingClientRect();
+		return { x: Math.round(rect.left), y: Math.round(rect.bottom) };
+	};
 	// Less frequent actions live in a native menu, opened by the actions button
 	// or by right-clicking the note, so they don't crowd the footer.
-	const doShowActionsMenu = async (event: React.MouseEvent<HTMLElement>) => {
+	const doShowActionsMenu = (event: React.MouseEvent<HTMLElement>) => {
 		event.preventDefault();
 		event.stopPropagation();
+		showActionsMenu();
+	};
+	const showActionsMenu = async (position?: { x: number; y: number }) => {
 		if (isMultiOpenMode) {
 			return;
 		}
@@ -301,24 +329,53 @@ export default function Notification({
 			noteAsUnread,
 			lowPriorityOptions
 		);
-		const choice = await window.electronApi.showContextMenu([
-			...(isUnread && isLowPriorityEnabled
-				? [
-						{
-							id: 'mark-read-keep-priority',
-							label: 'Mark as read without de-prioritizing updates',
-						},
-						{ type: 'separator' as const },
-					]
-				: []),
-			...getSnoozeMenuItems(note, isUnread),
-			...getPriorityMenuItems(menuLowPriorityReason),
-			isMuted
-				? { id: 'unmute', label: `Unmute ${note.repositoryFullName}` }
-				: { id: 'mute', label: `Mute ${note.repositoryFullName}…` },
-			{ type: 'separator' },
-			{ id: 'unsubscribe', label: 'Unsubscribe from thread…' },
-		]);
+		const choice = await window.electronApi.showContextMenu(
+			[
+				...(isUnread && isLowPriorityEnabled
+					? [
+							{
+								id: 'mark-read-keep-priority',
+								label: 'Mark as read without de-prioritizing updates',
+							},
+							{ type: 'separator' as const },
+						]
+					: []),
+				...getSnoozeMenuItems(note, isUnread),
+				...getPriorityMenuItems(menuLowPriorityReason),
+				isMuted
+					? { id: 'unmute', label: `Unmute ${note.repositoryFullName}` }
+					: { id: 'mute', label: `Mute ${note.repositoryFullName}…` },
+				{ type: 'separator' },
+				{ id: 'unsubscribe', label: 'Unsubscribe from thread…' },
+			],
+			position
+		);
+		handleMenuChoice(choice);
+	};
+	const showSnoozeMenu = async (position?: { x: number; y: number }) => {
+		if (isMultiOpenMode) {
+			return;
+		}
+		if (note.gitnewsSnooze) {
+			handleMenuChoice(
+				await window.electronApi.showContextMenu(
+					[{ id: 'unsnooze', label: 'Unsnooze' }],
+					position
+				)
+			);
+			return;
+		}
+		if (!isUnread) {
+			return;
+		}
+		handleMenuChoice(
+			await window.electronApi.showContextMenu(
+				getSnoozeChoiceMenuItems(),
+				position
+			)
+		);
+	};
+	const handleMenuChoice = (choice: string | null) => {
 		debug('chose note action', choice, note);
 		if (choice === 'mark-read-keep-priority') {
 			doMarkReadKeepPriority();
@@ -345,6 +402,47 @@ export default function Notification({
 			setUnsubscribeRequested(note);
 		}
 	};
+
+	// The latest version of each action, for keyboard shortcuts.
+	const commands: NoteCommands = {
+		open: onClick,
+		markRead: () => {
+			if (!isUnread) {
+				return false;
+			}
+			setMuteRequested(false);
+			setUnsubscribeRequested(false);
+			setPreviewOpen(false);
+			runWithViewTransition(() => markRead(token, note, 'dismiss'));
+			return true;
+		},
+		markUnread: () => {
+			if (isUnread) {
+				return;
+			}
+			setPreviewOpen(false);
+			runWithViewTransition(() => markUnread(note));
+		},
+		showSnoozeMenu: () => showSnoozeMenu(getKeyboardMenuPosition()),
+		showActionsMenu: () => showActionsMenu(getKeyboardMenuPosition()),
+		togglePreview: () => {
+			if (hasPreview) {
+				setPreviewOpen((isOpen) => !isOpen);
+			}
+		},
+	};
+	const noteId = getNoteId(note);
+	React.useEffect(() => {
+		registerCommands?.(noteId, commands);
+	});
+	React.useEffect(() => {
+		return () => registerCommands?.(noteId, null);
+	}, [noteId, registerCommands]);
+	React.useEffect(() => {
+		if (isSelected) {
+			noteRef.current?.scrollIntoView({ block: 'nearest' });
+		}
+	}, [isSelected]);
 
 	return (
 		<div
@@ -733,6 +831,13 @@ function ReviewStateBadge({
 
 const SNOOZE_MENU_ID_PREFIX = 'snooze:';
 
+function getSnoozeChoiceMenuItems(): ContextMenuItem[] {
+	return SNOOZE_CHOICES.map((snoozeChoice) => ({
+		id: `${SNOOZE_MENU_ID_PREFIX}${snoozeChoice.id}`,
+		label: snoozeChoice.label,
+	}));
+}
+
 function getSnoozeMenuItems(note: Note, isUnread: boolean): ContextMenuItem[] {
 	if (note.gitnewsSnooze) {
 		return [{ id: 'unsnooze', label: 'Unsnooze' }, { type: 'separator' }];
@@ -743,10 +848,7 @@ function getSnoozeMenuItems(note: Note, isUnread: boolean): ContextMenuItem[] {
 	return [
 		{
 			label: 'Snooze',
-			submenu: SNOOZE_CHOICES.map((snoozeChoice) => ({
-				id: `${SNOOZE_MENU_ID_PREFIX}${snoozeChoice.id}`,
-				label: snoozeChoice.label,
-			})),
+			submenu: getSnoozeChoiceMenuItems(),
 		},
 		{ type: 'separator' },
 	];

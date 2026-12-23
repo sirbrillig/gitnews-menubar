@@ -1,6 +1,9 @@
 import React from 'react';
 import Gridicon from 'gridicons';
-import { ChangeAutoload } from '../types';
+import { useDispatch, useSelector } from 'react-redux';
+import { AppReduxState, ChangeAutoload } from '../types';
+import { setKeyboardShortcutsEnabled } from '../lib/reducer';
+import { LIST_SHORTCUTS } from '../lib/list-shortcuts';
 import {
 	formatShortcut,
 	getShortcutFromKeyEvent,
@@ -58,6 +61,7 @@ export default function ConfigPage({
 						/>
 					</li>
 					<OpenShortcutSetting />
+					<ListShortcutsSetting />
 					<li className="config-row config-row--toggle">
 						<div>
 							<label htmlFor="logging-setting">Enable error logging</label>
@@ -114,6 +118,47 @@ export default function ConfigPage({
 				</button>
 			</div>
 		</div>
+	);
+}
+
+function ListShortcutsSetting() {
+	const dispatch = useDispatch();
+	const isEnabled = useSelector(
+		(state: AppReduxState) => state.isKeyboardShortcutsEnabled ?? false
+	);
+	return (
+		<li className="config-row config-row--toggle config-row--wrap">
+			<div>
+				<label htmlFor="list-shortcuts-setting">
+					Use keyboard shortcuts in the list
+				</label>
+				<p className="config-row__hint">
+					Move through notes and act on them without the mouse
+				</p>
+			</div>
+			<input
+				type="checkbox"
+				id="list-shortcuts-setting"
+				checked={isEnabled}
+				onChange={(event) =>
+					dispatch(setKeyboardShortcutsEnabled(event.target.checked))
+				}
+			/>
+			{isEnabled && (
+				<dl className="list-shortcuts">
+					{LIST_SHORTCUTS.map(({ keys, description }) => (
+						<React.Fragment key={description}>
+							<dt>
+								{keys.map((key) => (
+									<kbd key={key}>{key}</kbd>
+								))}
+							</dt>
+							<dd>{description}</dd>
+						</React.Fragment>
+					))}
+				</dl>
+			)}
+		</li>
 	);
 }
 

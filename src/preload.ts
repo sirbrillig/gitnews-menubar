@@ -3,6 +3,7 @@ import {
 	AccountInfo,
 	BasicNote,
 	ContextMenuItem,
+	ContextMenuPosition,
 	IconType,
 	MainBridge,
 	Note,
@@ -48,8 +49,8 @@ const bridge: MainBridge = {
 		ipcRenderer.invoke('app-state:set', key, value),
 	removeAppStateItem: (key: string) =>
 		ipcRenderer.invoke('app-state:remove', key),
-	showContextMenu: (items: ContextMenuItem[]) =>
-		ipcRenderer.invoke('context-menu:show', items),
+	showContextMenu: (items: ContextMenuItem[], position?: ContextMenuPosition) =>
+		ipcRenderer.invoke('context-menu:show', items, position),
 	exportLowPriorityPatterns: (contents: string) =>
 		ipcRenderer.invoke('low-priority-patterns:export', contents),
 	importLowPriorityPatterns: () =>

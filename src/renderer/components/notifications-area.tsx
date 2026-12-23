@@ -21,6 +21,12 @@ import {
 	setSnoozedCollapsed,
 } from '../lib/reducer';
 import { getFeatureTip } from '../lib/feature-tips';
+import {
+	getListCommand,
+	getSelectionAfterLeaving,
+	moveSelection,
+	NoteCommands,
+} from '../lib/list-shortcuts';
 import { runWithViewTransition } from '../lib/view-transitions';
 import { useGetGitnewsUpdate, UpdateStatus } from '../lib/updates';
 import doesNoteMatchFilter, { NoteFilter } from '../lib/does-note-match-filter';
@@ -171,6 +177,7 @@ export default function NotificationsArea({
 		if (!appVisible) {
 			setMultiOpenMode(false);
 			setConfirmingTipId(undefined);
+			setSelectedNoteId(undefined);
 		}
 	}, [appVisible]);
 	React.useEffect(() => {
@@ -192,6 +199,26 @@ export default function NotificationsArea({
 	const [unsubscribeRequestedFor, setUnsubscribeRequested] = React.useState<
 		Note | false
 	>(false);
+
+	const isKeyboardShortcutsEnabled = useSelector(
+		(state: AppReduxState) => state.isKeyboardShortcutsEnabled ?? false
+	);
+	const [selectedNoteId, setSelectedNoteId] = React.useState<
+		string | undefined
+	>(undefined);
+	// Each note's actions for keyboard shortcuts, registered by the note.
+	const noteCommandsRef = React.useRef(new Map<string, NoteCommands>());
+	const registerNoteCommands = React.useCallback(
+		(noteId: string, commands: NoteCommands | null) => {
+			if (commands) {
+				noteCommandsRef.current.set(noteId, commands);
+			} else {
+				noteCommandsRef.current.delete(noteId);
+			}
+		},
+		[]
+	);
+	const shownNoteIdsRef = React.useRef<string[]>([]);
 
 	const hasUndoNotices = useSelector(
 		(state: AppReduxState) =>
@@ -349,6 +376,10 @@ export default function NotificationsArea({
 		const queuedAction = queuedNotes.get(getNoteId(note))?.action;
 		return (
 			<Notification
+				isSelected={
+					isKeyboardShortcutsEnabled && selectedNoteId === getNoteId(note)
+				}
+				registerCommands={registerNoteCommands}
 				note={note}
 				key={getNoteId(note)}
 				markRead={markRead}
@@ -488,6 +519,115 @@ export default function NotificationsArea({
 		}
 		noteRows.push(...visibleReadNotes.map(renderNote));
 	}
+	// The ids of the shown notes in the order they appear, which skips notes in
+	// collapsed sections. This must come from the finished rows, since some
+	// sections are rendered before the rows above them.
+	const shownNoteIds = noteRows
+		.filter(
+			(row): row is React.ReactElement<{ note: Note }> =>
+				React.isValidElement(row) && row.type === Notification
+		)
+		.map((row) => getNoteId(row.props.note));
+	shownNoteIdsRef.current = shownNoteIds;
+
+	// If the selected note leaves the list (eg: it was snoozed or its section
+	// was collapsed), select the note that took its place.
+	const previousShownNoteIdsRef = React.useRef<string[]>([]);
+	const shownNoteIdsKey = shownNoteIds.join('\n');
+	React.useEffect(() => {
+		const previousIds = previousShownNoteIdsRef.current;
+		previousShownNoteIdsRef.current = shownNoteIds;
+		if (!selectedNoteId || shownNoteIds.includes(selectedNoteId)) {
+			return;
+		}
+		const previousIndex = previousIds.indexOf(selectedNoteId);
+		setSelectedNoteId(
+			previousIndex === -1
+				? undefined
+				: shownNoteIds[Math.min(previousIndex, shownNoteIds.length - 1)]
+		);
+	}, [shownNoteIdsKey, selectedNoteId]);
+
+	React.useEffect(() => {
+		if (!isKeyboardShortcutsEnabled || isMultiOpenMode) {
+			return;
+		}
+		const onShortcutKeyDown = (event: KeyboardEvent) => {
+			const command = getListCommand(event);
+			if (!command) {
+				return;
+			}
+			const noteIds = shownNoteIdsRef.current;
+			const commands = selectedNoteId
+				? noteCommandsRef.current.get(selectedNoteId)
+				: undefined;
+			switch (command) {
+				case 'next':
+				case 'previous':
+					// Arrow keys would otherwise also scroll the list.
+					event.preventDefault();
+					setSelectedNoteId(
+						moveSelection(noteIds, selectedNoteId, command === 'next' ? 1 : -1)
+					);
+					return;
+				case 'search':
+					// Keep the "/" from being typed into the field.
+					event.preventDefault();
+					document
+						.querySelector<HTMLInputElement>('.notifications__search')
+						?.focus();
+					return;
+				case 'escape':
+					if (muteRequestedFor || unsubscribeRequestedFor) {
+						setMuteRequested(false);
+						setUnsubscribeRequested(false);
+					} else {
+						setSelectedNoteId(undefined);
+					}
+					return;
+			}
+			if (!selectedNoteId || !commands) {
+				return;
+			}
+			event.preventDefault();
+			switch (command) {
+				case 'open':
+					commands.open();
+					return;
+				case 'mark-read': {
+					// The note moves to the read list, so move on to the next note
+					// rather than following it there.
+					const nextNoteId = getSelectionAfterLeaving(noteIds, selectedNoteId);
+					if (commands.markRead()) {
+						setSelectedNoteId(nextNoteId);
+					}
+					return;
+				}
+				case 'mark-unread':
+					commands.markUnread();
+					return;
+				case 'snooze':
+					commands.showSnoozeMenu();
+					return;
+				case 'actions':
+					commands.showActionsMenu();
+					return;
+				case 'preview':
+					commands.togglePreview();
+					return;
+			}
+		};
+		window.document.addEventListener('keydown', onShortcutKeyDown);
+		return () => {
+			window.document.removeEventListener('keydown', onShortcutKeyDown);
+		};
+	}, [
+		isKeyboardShortcutsEnabled,
+		isMultiOpenMode,
+		selectedNoteId,
+		muteRequestedFor,
+		unsubscribeRequestedFor,
+	]);
 
 	return (
 		<div className="notifications-area">

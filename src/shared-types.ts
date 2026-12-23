@@ -339,6 +339,14 @@ export interface FetchErrorObject {
  * An item in a native context menu shown by the main process. Choosing an item
  * resolves the request with its `id`.
  */
+/**
+ * Where to show a context menu, in window coordinates.
+ */
+export interface ContextMenuPosition {
+	x: number;
+	y: number;
+}
+
 export type ContextMenuItem =
 	| { type: 'separator' }
 	| { id: string; label: string; enabled?: boolean }

@@ -53,6 +53,7 @@ import type {
 	AccountInfo,
 	BasicNote,
 	ContextMenuItem,
+	ContextMenuPosition,
 	FetchErrorObject,
 	Note,
 } from '../shared-types';
@@ -235,37 +236,59 @@ ipcMain.handle('app-state:remove', async (_event, key: unknown) => {
 	removeAppStateItem(key);
 });
 
-ipcMain.handle('context-menu:show', async (_event, items: unknown) => {
-	if (!Array.isArray(items)) {
-		logMessage('Failed to show context menu: items are invalid', 'error');
-		return null;
-	}
-	return new Promise<string | null>((resolve) => {
-		const buildTemplate = (
-			menuItems: ContextMenuItem[]
-		): Electron.MenuItemConstructorOptions[] =>
-			menuItems.map((item) => {
-				if ('type' in item) {
-					return { type: 'separator' };
-				}
-				if ('submenu' in item) {
-					return { label: item.label, submenu: buildTemplate(item.submenu) };
-				}
-				return {
-					label: item.label,
-					enabled: item.enabled ?? true,
-					click: () => resolve(item.id),
-				};
+ipcMain.handle(
+	'context-menu:show',
+	async (_event, items: unknown, position: unknown) => {
+		if (!Array.isArray(items)) {
+			logMessage('Failed to show context menu: items are invalid', 'error');
+			return null;
+		}
+		return new Promise<string | null>((resolve) => {
+			const buildTemplate = (
+				menuItems: ContextMenuItem[]
+			): Electron.MenuItemConstructorOptions[] =>
+				menuItems.map((item) => {
+					if ('type' in item) {
+						return { type: 'separator' };
+					}
+					if ('submenu' in item) {
+						return { label: item.label, submenu: buildTemplate(item.submenu) };
+					}
+					return {
+						label: item.label,
+						enabled: item.enabled ?? true,
+						click: () => resolve(item.id),
+					};
+				});
+			const template = buildTemplate(items as ContextMenuItem[]);
+			Menu.buildFromTemplate(template).popup({
+				window: bar.window,
+				...getMenuPosition(position),
+				// On macOS the menu can close before an item's click handler runs, so
+				// wait a moment before deciding that nothing was chosen.
+				callback: () => setTimeout(() => resolve(null), 100),
 			});
-		const template = buildTemplate(items as ContextMenuItem[]);
-		Menu.buildFromTemplate(template).popup({
-			window: bar.window,
-			// On macOS the menu can close before an item's click handler runs, so
-			// wait a moment before deciding that nothing was chosen.
-			callback: () => setTimeout(() => resolve(null), 100),
 		});
-	});
-});
+	}
+);
+
+/**
+ * The position to pop up a menu from the renderer at, or nothing to use the
+ * mouse position.
+ */
+function getMenuPosition(position: unknown): Partial<ContextMenuPosition> {
+	if (
+		typeof position === 'object' &&
+		position !== null &&
+		'x' in position &&
+		'y' in position &&
+		typeof position.x === 'number' &&
+		typeof position.y === 'number'
+	) {
+		return { x: position.x, y: position.y };
+	}
+	return {};
+}
 
 ipcMain.handle(
 	'low-priority-patterns:export',
