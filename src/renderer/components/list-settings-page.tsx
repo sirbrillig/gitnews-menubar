@@ -5,6 +5,7 @@ import {
 	setLowPriorityWindowHours,
 	setGroupByRepoEnabled,
 	setDetectedMentionsFilterEnabled,
+	setMarkReadUndoEnabled,
 	resetFeatureTips,
 } from '../lib/reducer';
 import {
@@ -51,6 +52,11 @@ export default function ListSettingsPage({
 	);
 	const toggleGroupByRepo = (event: { target: { checked: boolean } }) =>
 		dispatch(setGroupByRepoEnabled(event.target.checked));
+	const isMarkReadUndoEnabled = useSelector(
+		(state: AppReduxState) => state.isMarkReadUndoEnabled ?? true
+	);
+	const toggleMarkReadUndo = (event: { target: { checked: boolean } }) =>
+		dispatch(setMarkReadUndoEnabled(event.target.checked));
 	const isDetectedMentionsFilterEnabled = useSelector(
 		(state: AppReduxState) => state.isDetectedMentionsFilterEnabled
 	);
@@ -83,6 +89,23 @@ export default function ListSettingsPage({
 							id="group-by-repo-setting"
 							checked={isGroupByRepoEnabled}
 							onChange={toggleGroupByRepo}
+						/>
+					</li>
+					<li className="config-row config-row--toggle">
+						<div>
+							<label htmlFor="mark-read-undo-setting">
+								Offer to undo marking notes read
+							</label>
+							<p className="config-row__hint">
+								After marking notes read without opening them, show a notice for
+								a few seconds with a button to undo it
+							</p>
+						</div>
+						<input
+							type="checkbox"
+							id="mark-read-undo-setting"
+							checked={isMarkReadUndoEnabled}
+							onChange={toggleMarkReadUndo}
 						/>
 					</li>
 					<li className="config-row config-row--toggle">

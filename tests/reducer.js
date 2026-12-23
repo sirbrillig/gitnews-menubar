@@ -1,4 +1,4 @@
-/* globals describe, it, beforeEach */
+/* globals describe, it, beforeEach, afterEach, jest */
 const { createReducer } = require('../src/renderer/lib/reducer');
 const {
 	secsToMs,
@@ -550,6 +550,126 @@ describe('reducer', function () {
 			expect(result.notes[0].gitnewsPriorityOverride).toEqual({
 				priority: 'normal',
 			});
+		});
+	});
+
+	describe('undoing mark read', function () {
+		let now = 100000;
+		beforeEach(function () {
+			now = 100000;
+			jest.spyOn(Date, 'now').mockImplementation(() => now);
+		});
+		afterEach(function () {
+			jest.restoreAllMocks();
+		});
+
+		const markRead = (state, note, source = 'dismiss') =>
+			reducer(state, { type: 'MARK_NOTE_READ', note, source });
+
+		it('remembers the note from before it was dismissed', function () {
+			const note = { id: 'a1', unread: true, gitnewsSeen: true };
+			const result = markRead({ notes: [note] }, note);
+			expect(result.recentlyMarkedRead).toEqual({
+				notes: [note],
+				markedReadAt: now,
+			});
+		});
+
+		it('remembers notes marked read without de-prioritizing updates', function () {
+			const note = { id: 'a1', unread: true };
+			const result = markRead({ notes: [note] }, note, 'dismiss-keep-priority');
+			expect(result.recentlyMarkedRead.notes).toEqual([note]);
+			expect(result.notes[0].gitnewsDismissedAt).toBeUndefined();
+		});
+
+		it('is enabled by default', function () {
+			const result = reducer(undefined, { type: 'UNKNOWN' });
+			expect(result.isMarkReadUndoEnabled).toBe(true);
+		});
+
+		it('does not offer undo when the setting is off', function () {
+			const note = { id: 'a1', unread: true };
+			const result = markRead(
+				{ notes: [note], isMarkReadUndoEnabled: false },
+				note
+			);
+			expect(result.recentlyMarkedRead).toBeUndefined();
+		});
+
+		it('forgets the notes when the setting is turned off', function () {
+			const note = { id: 'a1', unread: true };
+			const state = markRead({ notes: [note] }, note);
+			const result = reducer(state, {
+				type: 'SET_MARK_READ_UNDO_ENABLED',
+				isEnabled: false,
+			});
+			expect(result.isMarkReadUndoEnabled).toBe(false);
+			expect(result.recentlyMarkedRead).toBeUndefined();
+		});
+
+		it('does not offer undo for opened notes', function () {
+			const note = { id: 'a1', unread: true };
+			const result = markRead({ notes: [note] }, note, 'open');
+			expect(result.recentlyMarkedRead).toBeUndefined();
+		});
+
+		it('adds notes marked read while the notice is showing', function () {
+			const notes = [
+				{ id: 'a1', unread: true },
+				{ id: 'a2', unread: true },
+			];
+			const first = markRead({ notes }, notes[0]);
+			now += 5000;
+			const second = markRead(first, notes[1]);
+			expect(second.recentlyMarkedRead).toEqual({
+				notes: [notes[0], notes[1]],
+				markedReadAt: now,
+			});
+		});
+
+		it('starts over once the notice has expired', function () {
+			const notes = [
+				{ id: 'a1', unread: true },
+				{ id: 'a2', unread: true },
+			];
+			const first = markRead({ notes }, notes[0]);
+			now += 10000;
+			const second = markRead(first, notes[1]);
+			expect(second.recentlyMarkedRead.notes).toEqual([notes[1]]);
+		});
+
+		it('restores the notes as locally unread', function () {
+			const notes = [
+				{ id: 'a1', unread: true, gitnewsDismissedAt: undefined },
+				{ id: 'a2', unread: true },
+			];
+			let state = markRead({ notes }, notes[0]);
+			state = markRead(state, notes[1]);
+			const result = reducer(state, { type: 'UNDO_MARK_NOTES_READ' });
+			expect(result.notes).toEqual([
+				{ ...notes[0], gitnewsMarkedUnread: true },
+				{ ...notes[1], gitnewsMarkedUnread: true },
+			]);
+			expect(result.locallyUnreadNotes).toEqual(notes);
+			expect(result.recentlyMarkedRead).toBeUndefined();
+		});
+
+		it('restores notes that are no longer returned by GitHub', function () {
+			const note = { id: 'a1', unread: true };
+			const state = markRead({ notes: [note] }, note);
+			const result = reducer(
+				{ ...state, notes: [] },
+				{ type: 'UNDO_MARK_NOTES_READ' }
+			);
+			expect(result.notes).toEqual([{ ...note, gitnewsMarkedUnread: true }]);
+		});
+
+		it('forgets the notes when the notice is dismissed', function () {
+			const note = { id: 'a1', unread: true };
+			const state = markRead({ notes: [note] }, note);
+			const result = reducer(state, { type: 'DISMISS_MARKED_READ_NOTICE' });
+			expect(result.recentlyMarkedRead).toBeUndefined();
+			expect(result.notes[0].unread).toBe(false);
 		});
 	});
 

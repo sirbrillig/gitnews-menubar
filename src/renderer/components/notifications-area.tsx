@@ -3,7 +3,7 @@ import Gridicon from 'gridicons';
 import debugFactory from 'debug';
 import { useDispatch, useSelector } from 'react-redux';
 import Notification from '../components/notification';
-import UnsubscribedNotices from '../components/unsubscribed-notice';
+import UndoNotices from '../components/undo-notices';
 import FeatureTip from '../components/feature-tip';
 import ActiveFiltersBar from '../components/active-filters-bar';
 import {
@@ -193,8 +193,10 @@ export default function NotificationsArea({
 		Note | false
 	>(false);
 
-	const hasUnsubscribedNotices = useSelector(
-		(state: AppReduxState) => (state.recentlyUnsubscribed ?? []).length > 0
+	const hasUndoNotices = useSelector(
+		(state: AppReduxState) =>
+			(state.recentlyUnsubscribed ?? []).length > 0 ||
+			state.recentlyMarkedRead !== undefined
 	);
 
 	const isLowPriorityEnabled = useSelector(
@@ -502,8 +504,8 @@ export default function NotificationsArea({
 			{newNotes.length === 0 && readNotes.length === 0 && <NoNotifications />}
 			{noteRows}
 			{isMultiOpenMode && <MultiOpenNotice />}
-			<UnsubscribedNotices openUrl={openUrl} />
-			{gitnewsUpdate.update && !hasUnsubscribedNotices && (
+			<UndoNotices openUrl={openUrl} />
+			{gitnewsUpdate.update && !hasUndoNotices && (
 				<UpdateAvailableNotice
 					update={gitnewsUpdate.update}
 					status={gitnewsUpdate.status}
