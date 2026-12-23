@@ -1,5 +1,11 @@
 import React from 'react';
+import Gridicon from 'gridicons';
 import { ChangeAutoload } from '../types';
+import {
+	formatShortcut,
+	getShortcutFromKeyEvent,
+	ShortcutResult,
+} from '../lib/keyboard-shortcut';
 
 export default function ConfigPage({
 	showAccounts,
@@ -51,6 +57,7 @@ export default function ConfigPage({
 							onChange={toggleAutoLoad}
 						/>
 					</li>
+					<OpenShortcutSetting />
 					<li className="config-row config-row--toggle">
 						<div>
 							<label htmlFor="logging-setting">Enable error logging</label>
@@ -107,6 +114,127 @@ export default function ConfigPage({
 				</button>
 			</div>
 		</div>
+	);
+}
+
+function getShortcutErrorMessage(
+	error: Extract<ShortcutResult, { error: string }>['error'] | 'in-use'
+): string {
+	switch (error) {
+		case 'needs-modifier':
+			return 'Include ⌘, ⌃, or ⌥ so the shortcut doesn’t get in the way of typing';
+		case 'unsupported-key':
+			return 'That key can’t be used in a shortcut';
+		case 'in-use':
+			return 'That shortcut is already used by macOS or another app';
+		case 'modifier-only':
+			return '';
+	}
+}
+
+function OpenShortcutSetting() {
+	const [shortcut, setShortcut] = React.useState('');
+	const [isRecording, setIsRecording] = React.useState(false);
+	const [errorMessage, setErrorMessage] = React.useState('');
+	React.useEffect(() => {
+		window.electronApi.getOpenShortcut().then(setShortcut);
+	}, []);
+
+	React.useEffect(() => {
+		if (!isRecording) {
+			return;
+		}
+		window.electronApi.pauseOpenShortcut(true);
+		const stopRecording = () => setIsRecording(false);
+		const onKeyDown = (event: KeyboardEvent) => {
+			event.preventDefault();
+			event.stopPropagation();
+			const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
+			if (event.code === 'Escape' && !hasModifier) {
+				setErrorMessage('');
+				stopRecording();
+				return;
+			}
+			const result = getShortcutFromKeyEvent(event);
+			if ('error' in result) {
+				setErrorMessage(getShortcutErrorMessage(result.error));
+				return;
+			}
+			stopRecording();
+			window.electronApi
+				.setOpenShortcut(result.accelerator)
+				.then((isRegistered) => {
+					if (isRegistered) {
+						setShortcut(result.accelerator);
+						setErrorMessage('');
+					} else {
+						setErrorMessage(getShortcutErrorMessage('in-use'));
+					}
+				});
+		};
+		window.addEventListener('keydown', onKeyDown, true);
+		window.addEventListener('blur', stopRecording);
+		return () => {
+			window.removeEventListener('keydown', onKeyDown, true);
+			window.removeEventListener('blur', stopRecording);
+			window.electronApi.pauseOpenShortcut(false);
+		};
+	}, [isRecording]);
+
+	const clearShortcut = () => {
+		setErrorMessage('');
+		window.electronApi.setOpenShortcut('').then(() => setShortcut(''));
+	};
+
+	let buttonLabel = 'Record shortcut';
+	if (isRecording) {
+		buttonLabel = 'Recording…';
+	} else if (shortcut) {
+		buttonLabel = formatShortcut(shortcut);
+	}
+	return (
+		<li className="config-row config-row--toggle">
+			<div>
+				<label htmlFor="open-shortcut-setting">Keyboard shortcut</label>
+				{/* Swapped rather than added to so the row doesn't change height. */}
+				<p className="config-row__hint">
+					{isRecording
+						? 'Press a shortcut, or Esc to cancel.'
+						: 'Show or hide Gitnews from any app.'}
+				</p>
+				{errorMessage && (
+					<p className="config-row__error" role="alert">
+						{errorMessage}
+					</p>
+				)}
+			</div>
+			<div className="open-shortcut-setting">
+				<button
+					id="open-shortcut-setting"
+					className={
+						isRecording
+							? 'btn--cancel open-shortcut-setting__record open-shortcut-setting__record--recording'
+							: 'btn--cancel open-shortcut-setting__record'
+					}
+					onClick={() => {
+						setErrorMessage('');
+						setIsRecording(!isRecording);
+					}}
+				>
+					{buttonLabel}
+				</button>
+				{/* Hidden rather than removed so the button doesn't move. */}
+				<button
+					className="open-shortcut-setting__clear"
+					onClick={clearShortcut}
+					aria-label="Remove shortcut"
+					title="Remove shortcut"
+					hidden={!shortcut || isRecording}
+				>
+					<Gridicon icon="cross-small" size={18} />
+				</button>
+			</div>
+		</li>
 	);
 }
 

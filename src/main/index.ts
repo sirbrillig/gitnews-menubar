@@ -3,6 +3,7 @@ import {
 	nativeTheme,
 	app,
 	dialog,
+	globalShortcut,
 	Menu,
 	shell,
 	systemPreferences,
@@ -25,6 +26,8 @@ import {
 	setUpdateCheckEnabled,
 	isPublicAvatarMatchEnabled,
 	setPublicAvatarMatchEnabled,
+	getOpenShortcut,
+	setOpenShortcut,
 } from './lib/main-store';
 import { getIconForState } from './lib/icon-path';
 import unhandled from 'electron-unhandled';
@@ -111,7 +114,47 @@ bar.on('ready', () => {
 	});
 
 	logMessage('Starting', 'info');
+
+	const openShortcut = getOpenShortcut();
+	if (!registerOpenShortcut(openShortcut)) {
+		logMessage(
+			`Failed to register the shortcut ${openShortcut}; it may be used by another app`,
+			'error'
+		);
+	}
 });
+
+app.on('will-quit', () => {
+	globalShortcut.unregisterAll();
+});
+
+function toggleWindowFromShortcut() {
+	if (bar.window?.isVisible()) {
+		bar.hideWindow();
+		return;
+	}
+	// Focus the window so that it can be used from the keyboard right away.
+	bar.showWindow().then(() => bar.window?.focus());
+}
+
+/**
+ * Replace the global shortcut that shows and hides the app. An empty
+ * accelerator only removes the current one. Returns false if the shortcut
+ * could not be registered, eg: because another app already uses it.
+ */
+function registerOpenShortcut(accelerator: string): boolean {
+	globalShortcut.unregisterAll();
+	if (!accelerator) {
+		return true;
+	}
+	try {
+		return globalShortcut.register(accelerator, toggleWindowFromShortcut);
+	} catch (error) {
+		// Thrown for an invalid accelerator.
+		logMessage(`Invalid shortcut ${accelerator}: ${error}`, 'error');
+		return false;
+	}
+}
 
 bar.on('hide', () => {
 	bar.window?.webContents.send('menubar-click', true);
@@ -354,6 +397,28 @@ ipcMain.handle(
 		setPublicAvatarMatchEnabled(Boolean(isEnabled));
 	}
 );
+
+ipcMain.handle('open-shortcut:get', async () => {
+	return getOpenShortcut();
+});
+
+ipcMain.handle('open-shortcut:set', async (_event, accelerator: unknown) => {
+	const nextShortcut = typeof accelerator === 'string' ? accelerator : '';
+	if (!registerOpenShortcut(nextShortcut)) {
+		logMessage(`Failed to register the shortcut ${nextShortcut}`, 'error');
+		registerOpenShortcut(getOpenShortcut());
+		return false;
+	}
+	logMessage(`Open shortcut changed to "${nextShortcut}"`, 'info');
+	setOpenShortcut(nextShortcut);
+	return true;
+});
+
+// While a new shortcut is being recorded, the current one must not hide the
+// window when it is pressed.
+ipcMain.handle('open-shortcut:pause', async (_event, isPaused: unknown) => {
+	registerOpenShortcut(isPaused ? '' : getOpenShortcut());
+});
 
 ipcMain.handle('app-update:check', async () => {
 	if (!isUpdateCheckEnabled()) {

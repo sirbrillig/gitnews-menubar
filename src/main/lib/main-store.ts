@@ -21,6 +21,11 @@ interface StoreSchema {
 	'is-update-check-enabled': boolean;
 	'is-beta-updates-enabled': boolean;
 	'is-public-avatar-match-enabled': boolean;
+	/**
+	 * The accelerator for the global shortcut that shows and hides the app, or
+	 * an empty string if there is none.
+	 */
+	'open-shortcut': string;
 }
 
 const store = new Store<StoreSchema>({
@@ -31,6 +36,7 @@ const store = new Store<StoreSchema>({
 		'is-update-check-enabled': true,
 		'is-beta-updates-enabled': false,
 		'is-public-avatar-match-enabled': true,
+		'open-shortcut': '',
 	},
 });
 
@@ -68,6 +74,14 @@ export function isPublicAvatarMatchEnabled(): boolean {
 
 export function setPublicAvatarMatchEnabled(isEnabled: boolean): void {
 	store.set('is-public-avatar-match-enabled', isEnabled);
+}
+
+export function getOpenShortcut(): string {
+	return store.get('open-shortcut');
+}
+
+export function setOpenShortcut(accelerator: string): void {
+	store.set('open-shortcut', accelerator);
 }
 
 // Tokens are encrypted with a key kept in the OS keychain. This must only be
