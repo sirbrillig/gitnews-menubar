@@ -206,6 +206,23 @@ export default function NotificationsArea({
 	const [selectedNoteId, setSelectedNoteId] = React.useState<
 		string | undefined
 	>(undefined);
+	// Hidden while something else has the focus, like a button that was
+	// clicked, so that only one thing looks like it will take the keys.
+	const [isSelectionHidden, setSelectionHidden] = React.useState(false);
+	React.useEffect(() => {
+		if (!isKeyboardShortcutsEnabled) {
+			return;
+		}
+		const onFocusIn = (event: FocusEvent) => {
+			if (event.target !== document.body) {
+				setSelectionHidden(true);
+			}
+		};
+		window.document.addEventListener('focusin', onFocusIn);
+		return () => {
+			window.document.removeEventListener('focusin', onFocusIn);
+		};
+	}, [isKeyboardShortcutsEnabled]);
 	// Each note's actions for keyboard shortcuts, registered by the note.
 	const noteCommandsRef = React.useRef(new Map<string, NoteCommands>());
 	const registerNoteCommands = React.useCallback(
@@ -377,7 +394,9 @@ export default function NotificationsArea({
 		return (
 			<Notification
 				isSelected={
-					isKeyboardShortcutsEnabled && selectedNoteId === getNoteId(note)
+					isKeyboardShortcutsEnabled &&
+					!isSelectionHidden &&
+					selectedNoteId === getNoteId(note)
 				}
 				registerCommands={registerNoteCommands}
 				note={note}
@@ -558,14 +577,31 @@ export default function NotificationsArea({
 				return;
 			}
 			const noteIds = shownNoteIdsRef.current;
-			const commands = selectedNoteId
-				? noteCommandsRef.current.get(selectedNoteId)
-				: undefined;
+			const commands =
+				selectedNoteId && !isSelectionHidden
+					? noteCommandsRef.current.get(selectedNoteId)
+					: undefined;
 			switch (command) {
 				case 'next':
 				case 'previous':
 					// Arrow keys would otherwise also scroll the list.
 					event.preventDefault();
+					// Moving the selection means the list is being used from the
+					// keyboard, so stop a button clicked earlier from keeping the focus
+					// (and showing a second outline) and taking Return.
+					if (document.activeElement instanceof HTMLElement) {
+						document.activeElement.blur();
+					}
+					// Coming back to the list shows the selection where it was.
+					if (
+						isSelectionHidden &&
+						selectedNoteId &&
+						noteIds.includes(selectedNoteId)
+					) {
+						setSelectionHidden(false);
+						return;
+					}
+					setSelectionHidden(false);
 					setSelectedNoteId(
 						moveSelection(noteIds, selectedNoteId, command === 'next' ? 1 : -1)
 					);
@@ -625,6 +661,7 @@ export default function NotificationsArea({
 		isKeyboardShortcutsEnabled,
 		isMultiOpenMode,
 		selectedNoteId,
+		isSelectionHidden,
 		muteRequestedFor,
 		unsubscribeRequestedFor,
 	]);
