@@ -67,6 +67,11 @@ const bridge: MainBridge = {
 		ipcRenderer.invoke('public-avatar-match:get'),
 	setPublicAvatarMatchEnabled: (isEnabled: boolean) =>
 		ipcRenderer.invoke('public-avatar-match:set', isEnabled),
+	getOpenShortcut: () => ipcRenderer.invoke('open-shortcut:get'),
+	setOpenShortcut: (accelerator: string) =>
+		ipcRenderer.invoke('open-shortcut:set', accelerator),
+	pauseOpenShortcut: (isPaused: boolean) =>
+		ipcRenderer.invoke('open-shortcut:pause', isPaused),
 };
 
 contextBridge.exposeInMainWorld('electronApi', bridge);

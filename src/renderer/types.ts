@@ -488,6 +488,21 @@ export interface MainBridge {
 	setBetaUpdatesEnabled: (isEnabled: boolean) => Promise<void>;
 	isPublicAvatarMatchEnabled: () => Promise<boolean>;
 	setPublicAvatarMatchEnabled: (isEnabled: boolean) => Promise<void>;
+	/**
+	 * The accelerator for the global shortcut that shows and hides the app, or
+	 * an empty string if there is none.
+	 */
+	getOpenShortcut: () => Promise<string>;
+	/**
+	 * Replace the global shortcut, or remove it with an empty string. Resolves
+	 * with false if it could not be registered, eg: because another app uses
+	 * it, in which case the previous shortcut is kept.
+	 */
+	setOpenShortcut: (accelerator: string) => Promise<boolean>;
+	/**
+	 * Turn off the global shortcut while a new one is being recorded.
+	 */
+	pauseOpenShortcut: (isPaused: boolean) => Promise<void>;
 }
 
 export type UnknownFetchError = FetchErrorObject | string;
