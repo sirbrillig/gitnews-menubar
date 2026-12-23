@@ -553,6 +553,100 @@ describe('reducer', function () {
 		});
 	});
 
+	describe('SNOOZE_NOTE', function () {
+		it('snoozes the note until the given time and marks it seen', function () {
+			const notes = [
+				{ id: 'a1', unread: true, gitnewsSeen: false },
+				{ id: 'a2', unread: true },
+			];
+			const action = { type: 'SNOOZE_NOTE', note: notes[0], until: 5000 };
+			const result = reducer({ notes }, action);
+			expect(result.notes[0].gitnewsSnooze.until).toBe(5000);
+			expect(result.notes[0].gitnewsSeen).toBe(true);
+			expect(result.notes[1].gitnewsSnooze).toBeUndefined();
+		});
+
+		it('snoozes the stored copy of a locally unread note', function () {
+			const note = { id: 'a1', unread: false, gitnewsMarkedUnread: true };
+			const action = { type: 'SNOOZE_NOTE', note };
+			const result = reducer(
+				{ notes: [note], locallyUnreadNotes: [note] },
+				action
+			);
+			expect(result.locallyUnreadNotes[0].gitnewsSnooze).toBeDefined();
+		});
+	});
+
+	describe('UNSNOOZE_NOTE', function () {
+		it('ends the snooze', function () {
+			const notes = [
+				{ id: 'a1', unread: true, gitnewsSnooze: { snoozedAt: 0 } },
+			];
+			const action = { type: 'UNSNOOZE_NOTE', note: notes[0] };
+			const result = reducer({ notes }, action);
+			expect(result.notes[0].gitnewsSnooze).toBeUndefined();
+		});
+	});
+
+	describe('WAKE_SNOOZED_NOTES', function () {
+		it('ends snoozes whose time has passed and makes them unseen', function () {
+			const notes = [
+				{
+					id: 'a1',
+					unread: true,
+					gitnewsSeen: true,
+					gitnewsSnooze: { snoozedAt: 0, until: 1000 },
+				},
+				{
+					id: 'a2',
+					unread: true,
+					gitnewsSeen: true,
+					gitnewsSnooze: { snoozedAt: 0, until: 3000 },
+				},
+				{
+					id: 'a3',
+					unread: true,
+					gitnewsSeen: true,
+					gitnewsSnooze: { snoozedAt: 0 },
+				},
+			];
+			const action = { type: 'WAKE_SNOOZED_NOTES', now: 2000 };
+			const result = reducer({ notes }, action);
+			expect(result.notes[0].gitnewsSnooze).toBeUndefined();
+			expect(result.notes[0].gitnewsSeen).toBe(false);
+			expect(result.notes[1].gitnewsSnooze.until).toBe(3000);
+			expect(result.notes[1].gitnewsSeen).toBe(true);
+			expect(result.notes[2].gitnewsSnooze).toBeDefined();
+		});
+
+		it('returns the same state when no snooze has ended', function () {
+			const state = {
+				notes: [
+					{
+						id: 'a1',
+						unread: true,
+						gitnewsSnooze: { snoozedAt: 0, until: 3000 },
+					},
+				],
+			};
+			const action = { type: 'WAKE_SNOOZED_NOTES', now: 2000 };
+			expect(reducer(state, action)).toBe(state);
+		});
+	});
+
+	describe('SET_SNOOZED_COLLAPSED', function () {
+		it('is collapsed by default', function () {
+			const result = reducer(undefined, { type: 'UNKNOWN' });
+			expect(result.isSnoozedCollapsed).toBe(true);
+		});
+
+		it('changes the setting', function () {
+			const action = { type: 'SET_SNOOZED_COLLAPSED', isCollapsed: false };
+			const result = reducer({ isSnoozedCollapsed: true }, action);
+			expect(result.isSnoozedCollapsed).toBe(false);
+		});
+	});
+
 	describe('MARK_NOTE_READ', function () {
 		it('marks the note as read', function () {
 			const notes = [
@@ -575,6 +669,15 @@ describe('reducer', function () {
 			const result = reducer({ notes }, action);
 			expect(result.notes[1].unread).toBe(false);
 			expect(result.notes[2].unread).toBe(true);
+		});
+
+		it('ends a snooze', function () {
+			const notes = [
+				{ id: 'a1', unread: true, gitnewsSnooze: { snoozedAt: 0 } },
+			];
+			const action = { type: 'MARK_NOTE_READ', note: notes[0] };
+			const result = reducer({ notes }, action);
+			expect(result.notes[0].gitnewsSnooze).toBeUndefined();
 		});
 
 		it('records dismissal when marked read without opening', function () {

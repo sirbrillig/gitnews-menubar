@@ -28,12 +28,21 @@ import {
 	hasRecentMention,
 	shouldShowMentionBadge,
 	LowPriorityReason,
+	SNOOZE_CHOICES,
+	getSnoozeDescription,
+	getSnoozeUntil,
+	isSnoozeChoice,
 } from '../lib/helpers';
 import {
 	runWithViewTransition,
 	useVisibleViewTransitionName,
 } from '../lib/view-transitions';
-import { removeNoteLowPriority, setNotePriority } from '../lib/reducer';
+import {
+	removeNoteLowPriority,
+	setNotePriority,
+	snoozeNote,
+	unsnoozeNote,
+} from '../lib/reducer';
 
 const debug = debugFactory('gitnews-menubar');
 
@@ -172,6 +181,9 @@ export default function Notification({
 
 	const lastUpdated = new Date(note.updatedAt);
 	const timeString = formatDistanceToNow(lastUpdated, { addSuffix: true });
+	const snoozeDescription = note.gitnewsSnooze
+		? getSnoozeDescription(note.gitnewsSnooze.until, Date.now())
+		: '';
 	const RECENTLY_OPENED_MS = 30 * 60 * 1000; // 30 minutes
 	const openedRecentlyAt =
 		note.gitnewsOpenedAt &&
@@ -299,6 +311,7 @@ export default function Notification({
 						{ type: 'separator' as const },
 					]
 				: []),
+			...getSnoozeMenuItems(note, isUnread),
 			...getPriorityMenuItems(menuLowPriorityReason),
 			isMuted
 				? { id: 'unmute', label: `Unmute ${note.repositoryFullName}` }
@@ -309,6 +322,15 @@ export default function Notification({
 		debug('chose note action', choice, note);
 		if (choice === 'mark-read-keep-priority') {
 			doMarkReadKeepPriority();
+		} else if (choice?.startsWith(SNOOZE_MENU_ID_PREFIX)) {
+			const snoozeChoice = choice.slice(SNOOZE_MENU_ID_PREFIX.length);
+			if (isSnoozeChoice(snoozeChoice)) {
+				runWithViewTransition(() =>
+					dispatch(snoozeNote(note, getSnoozeUntil(snoozeChoice, Date.now())))
+				);
+			}
+		} else if (choice === 'unsnooze') {
+			runWithViewTransition(() => dispatch(unsnoozeNote(note)));
 		} else if (choice === 'mark-low-priority') {
 			runWithViewTransition(() => dispatch(setNotePriority(note, 'low')));
 		} else if (choice === 'remove-low-priority') {
@@ -530,6 +552,14 @@ export default function Notification({
 								/>
 							)}
 							{timeString}
+							{note.gitnewsSnooze && (
+								<span
+									className="notification__snoozed-label"
+									title={`Snoozed ${snoozeDescription}`}
+								>
+									· {snoozeDescription}
+								</span>
+							)}
 							{isLowPriority && (
 								<span
 									className="notification__low-priority-label"
@@ -699,6 +729,27 @@ function ReviewStateBadge({
 		);
 	}
 	return null;
+}
+
+const SNOOZE_MENU_ID_PREFIX = 'snooze:';
+
+function getSnoozeMenuItems(note: Note, isUnread: boolean): ContextMenuItem[] {
+	if (note.gitnewsSnooze) {
+		return [{ id: 'unsnooze', label: 'Unsnooze' }, { type: 'separator' }];
+	}
+	if (!isUnread) {
+		return [];
+	}
+	return [
+		{
+			label: 'Snooze',
+			submenu: SNOOZE_CHOICES.map((snoozeChoice) => ({
+				id: `${SNOOZE_MENU_ID_PREFIX}${snoozeChoice.id}`,
+				label: snoozeChoice.label,
+			})),
+		},
+		{ type: 'separator' },
+	];
 }
 
 function getPriorityMenuItems(

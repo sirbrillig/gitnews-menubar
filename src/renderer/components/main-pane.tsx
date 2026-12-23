@@ -52,6 +52,7 @@ export default function MainPane({
 	getVersion,
 	newNotes,
 	readNotes,
+	snoozedNotes,
 	markRead,
 	markUnread,
 	unsubscribeNote,
@@ -85,6 +86,7 @@ export default function MainPane({
 	getVersion: () => Promise<string>;
 	newNotes: Note[];
 	readNotes: Note[];
+	snoozedNotes: Note[];
 	markRead: MarkRead;
 	markUnread: MarkUnread;
 	unsubscribeNote: UnsubscribeNote;
@@ -192,6 +194,7 @@ export default function MainPane({
 		<NotificationsArea
 			newNotes={newNotes}
 			readNotes={readNotes}
+			snoozedNotes={snoozedNotes}
 			markRead={markRead}
 			markUnread={markUnread}
 			unsubscribeNote={unsubscribeNote}

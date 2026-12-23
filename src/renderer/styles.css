@@ -1893,6 +1893,11 @@ main {
 	letter-spacing: 0.05em;
 }
 
+.notification__snoozed-label {
+	margin-left: 4px;
+	white-space: nowrap;
+}
+
 .notes-divider__toggle {
 	display: flex;
 	align-items: center;
