@@ -16,6 +16,8 @@ import {
 	dismissFeatureTip,
 	setGroupByRepoEnabled,
 	setLowPriorityEnabled,
+	setRepoCollapsed,
+	setLowPriorityCollapsed,
 } from '../lib/reducer';
 import { getFeatureTip } from '../lib/feature-tips';
 import { runWithViewTransition } from '../lib/view-transitions';
@@ -211,6 +213,15 @@ export default function NotificationsArea({
 	const isGroupByRepoEnabled = useSelector(
 		(state: AppReduxState) => state.isGroupByRepoEnabled
 	);
+	const collapsedRepos = useSelector(
+		(state: AppReduxState) => state.collapsedRepos ?? []
+	);
+	const isLowPriorityCollapsedSetting = useSelector(
+		(state: AppReduxState) => state.isLowPriorityCollapsed ?? false
+	);
+	const newSinceOpenNoteIds = useSelector(
+		(state: AppReduxState) => state.newSinceOpenNoteIds ?? []
+	);
 	const isDetectedMentionsFilterEnabled = useSelector(
 		(state: AppReduxState) => state.isDetectedMentionsFilterEnabled
 	);
@@ -351,6 +362,11 @@ export default function NotificationsArea({
 	const lowPriorityNotes = visibleUnreadNotes.filter((note) =>
 		isNoteLowPriority(note, lowPriorityOptions)
 	);
+	const countNewSinceOpen = (notes: Note[]) =>
+		notes.filter((note) => newSinceOpenNoteIds.includes(getNoteId(note)))
+			.length;
+	// Expand every section while searching so that matches aren't hidden.
+	const isLowPriorityCollapsed = !searchValue && isLowPriorityCollapsedSetting;
 	const lowPriorityDivider = (
 		<NotesDivider
 			key="low-priority-divider"
@@ -358,8 +374,22 @@ export default function NotificationsArea({
 			isCaps
 			count={lowPriorityNotes.length}
 			markAllRead={() => markNotesRead(lowPriorityNotes)}
+			isCollapsed={isLowPriorityCollapsed}
+			toggleCollapsed={() =>
+				runWithViewTransition(() =>
+					dispatch(setLowPriorityCollapsed(!isLowPriorityCollapsed))
+				)
+			}
+			newCount={
+				isLowPriorityCollapsed ? countNewSinceOpen(lowPriorityNotes) : 0
+			}
 		/>
 	);
+	const lowPriorityRows = [
+		lowPriorityDivider,
+		...(isLowPriorityCollapsed ? [] : lowPriorityNotes.map(renderNote)),
+	];
+	const readDivider = <NotesDivider key="read-divider" label="Read" isCaps />;
 
 	const noteRows: React.ReactNode[] = [];
 	if (isGroupByRepoEnabled) {
@@ -369,32 +399,51 @@ export default function NotificationsArea({
 			(note) => !lowPriorityNotes.includes(note)
 		);
 		groupNotesByRepo(normalPriorityNotes).forEach((group) => {
+			const repo = group.repositoryFullName;
+			const isCollapsed = !searchValue && collapsedRepos.includes(repo);
 			noteRows.push(
 				<NotesDivider
-					key={`repo-divider-${group.repositoryFullName}`}
-					label={group.repositoryFullName}
+					key={`repo-divider-${repo}`}
+					label={repo}
 					count={group.notes.length}
 					markAllRead={() => markNotesRead(group.notes)}
-				/>,
-				...group.notes.map(renderNote)
+					isCollapsed={isCollapsed}
+					toggleCollapsed={() =>
+						runWithViewTransition(() =>
+							dispatch(setRepoCollapsed(repo, !isCollapsed))
+						)
+					}
+					newCount={isCollapsed ? countNewSinceOpen(group.notes) : 0}
+				/>
 			);
+			if (!isCollapsed) {
+				noteRows.push(...group.notes.map(renderNote));
+			}
 		});
 		if (lowPriorityNotes.length > 0) {
-			noteRows.push(lowPriorityDivider, ...lowPriorityNotes.map(renderNote));
+			noteRows.push(...lowPriorityRows);
 		}
 		if (visibleUnreadNotes.length > 0 && visibleReadNotes.length > 0) {
-			noteRows.push(<NotesDivider key="read-divider" label="Read" isCaps />);
+			noteRows.push(readDivider);
 		}
 		noteRows.push(...visibleReadNotes.map(renderNote));
 	} else {
 		// Low priority notes are sorted together below the other unread notes,
-		// so put a divider above the first one.
-		[...visibleUnreadNotes, ...visibleReadNotes].forEach((note) => {
-			if (note === lowPriorityNotes[0]) {
-				noteRows.push(lowPriorityDivider);
+		// so they get their own section between those and the read notes.
+		noteRows.push(
+			...visibleUnreadNotes
+				.filter((note) => !lowPriorityNotes.includes(note))
+				.map(renderNote)
+		);
+		if (lowPriorityNotes.length > 0) {
+			noteRows.push(...lowPriorityRows);
+			// Without a divider, read notes would look like part of the low
+			// priority section.
+			if (visibleReadNotes.length > 0) {
+				noteRows.push(readDivider);
 			}
-			noteRows.push(renderNote(note));
-		});
+		}
+		noteRows.push(...visibleReadNotes.map(renderNote));
 	}
 
 	return (
@@ -447,25 +496,53 @@ function NotesDivider({
 	count,
 	isCaps,
 	markAllRead,
+	isCollapsed,
+	toggleCollapsed,
+	newCount,
 }: {
 	label: string;
 	count?: number;
 	isCaps?: boolean;
 	markAllRead?: () => void;
+	isCollapsed?: boolean;
+	toggleCollapsed?: () => void;
+	/**
+	 * Notes in a collapsed group that were unseen when the app was opened.
+	 */
+	newCount?: number;
 }) {
 	const [isConfirming, setIsConfirming] = React.useState(false);
+	const labelClassName = isCaps
+		? 'notes-divider__label notes-divider__label--caps'
+		: 'notes-divider__label';
+	const labelText = (
+		<>
+			{label}
+			{count !== undefined && ` (${count})`}
+		</>
+	);
 	return (
 		<div className="notes-divider">
-			<span
-				className={
-					isCaps
-						? 'notes-divider__label notes-divider__label--caps'
-						: 'notes-divider__label'
-				}
-			>
-				{label}
-				{count !== undefined && ` (${count})`}
-			</span>
+			{toggleCollapsed ? (
+				<button
+					className="notes-divider__toggle"
+					onClick={toggleCollapsed}
+					aria-expanded={!isCollapsed}
+					title={isCollapsed ? 'Show notes' : 'Hide notes'}
+				>
+					<Gridicon
+						icon={isCollapsed ? 'chevron-right' : 'chevron-down'}
+						size={12}
+						className="notes-divider__chevron"
+					/>
+					<span className={labelClassName}>{labelText}</span>
+					{newCount ? (
+						<span className="notes-divider__new-count">{newCount} new</span>
+					) : null}
+				</button>
+			) : (
+				<span className={labelClassName}>{labelText}</span>
+			)}
 			{markAllRead &&
 				(isConfirming ? (
 					<span className="notes-divider__actions">
