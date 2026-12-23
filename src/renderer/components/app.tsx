@@ -19,6 +19,7 @@ import {
 	getSecondsUntilNextFetch,
 	isNoteLowPriority,
 	getLowPriorityOptions,
+	isSnoozeOver,
 } from '../lib/helpers';
 import {
 	markRead,
@@ -34,6 +35,7 @@ import {
 	setFilterType,
 	toggleLogging,
 	setShowUnreadOnly,
+	wakeSnoozedNotes,
 } from '../lib/reducer';
 import SearchNotifications from './search-notifications';
 import doesNoteMatchFilter, { NoteFilter } from '../lib/does-note-match-filter';
@@ -98,6 +100,7 @@ interface AppConnectedActions {
 	setFilterType: (type: FilterType) => void;
 	toggleLogging: (newValue: boolean) => void;
 	setShowUnreadOnly: (value: boolean) => void;
+	wakeSnoozedNotes: (now: number) => void;
 }
 
 interface AppProvidedProps {
@@ -129,6 +132,10 @@ class App extends React.Component<AppProps, AppState> {
 				this.props.fetchInterval
 			) < 1;
 		const pollFunction = () => {
+			const now = Date.now();
+			if (this.props.notes.some((note) => isSnoozeOver(note, now))) {
+				this.props.wakeSnoozedNotes(now);
+			}
 			// Don't fetch while multi-select mode is active
 			if (!this.state.isMultiOpenMode && shouldComponentPoll()) {
 				this.props.fetchNotifications();
@@ -176,15 +183,33 @@ class App extends React.Component<AppProps, AppState> {
 		);
 	}
 
-	getUnreadNotifications() {
-		const unread = this.getUnmutedNotifications().filter(
+	getUnreadNotificationsIncludingSnoozed() {
+		return this.getUnmutedNotifications().filter(
 			(note) => note.unread || note.gitnewsMarkedUnread
+		);
+	}
+
+	getUnreadNotifications() {
+		const unread = this.getUnreadNotificationsIncludingSnoozed().filter(
+			(note) => !note.gitnewsSnooze
 		);
 		// Low priority notes go below all other unread notes.
 		return [
 			...unread.filter((note) => !this.isLowPriority(note)),
 			...unread.filter((note) => this.isLowPriority(note)),
 		];
+	}
+
+	getSnoozedNotifications() {
+		// The snoozes ending soonest first, then those that only end with new
+		// activity.
+		return this.getUnreadNotificationsIncludingSnoozed()
+			.filter((note) => note.gitnewsSnooze)
+			.sort(
+				(a, b) =>
+					(a.gitnewsSnooze?.until ?? Infinity) -
+					(b.gitnewsSnooze?.until ?? Infinity)
+			);
 	}
 
 	isLowPriority(note: Note) {
@@ -258,6 +283,7 @@ class App extends React.Component<AppProps, AppState> {
 			? []
 			: this.getReadNotifications();
 		const unseenNotes = this.getUnseenNotifications();
+		const snoozedNotes = this.getSnoozedNotifications();
 		const nextIcon = this.getNextIcon({
 			offline,
 			errors,
@@ -351,6 +377,7 @@ class App extends React.Component<AppProps, AppState> {
 						getVersion={getVersion}
 						newNotes={newNotes}
 						readNotes={readNotes}
+						snoozedNotes={snoozedNotes}
 						lastSuccessfulCheck={lastSuccessfulCheck}
 						fetchingInProgress={fetchingInProgress}
 						openUrl={this.props.openUrl}
@@ -428,6 +455,7 @@ const actions = {
 	setFilterType,
 	toggleLogging,
 	setShowUnreadOnly,
+	wakeSnoozedNotes,
 };
 
 export default connect(mapStateToProps, actions)(App);

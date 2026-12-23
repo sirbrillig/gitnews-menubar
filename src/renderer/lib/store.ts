@@ -32,6 +32,7 @@ const persistedKeys: Array<keyof AppReduxState> = [
 	'isGroupByRepoEnabled',
 	'collapsedRepos',
 	'isLowPriorityCollapsed',
+	'isSnoozedCollapsed',
 	'isDetectedMentionsFilterEnabled',
 	'dismissedFeatureTips',
 	'lastFeatureTipDismissedAt',

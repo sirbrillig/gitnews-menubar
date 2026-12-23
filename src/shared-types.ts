@@ -123,6 +123,19 @@ export interface NotePriorityOverride {
 	commentUrl?: string;
 }
 
+export interface NoteSnooze {
+	/**
+	 * Number of milliseconds since the epoc (what Date.now() returns).
+	 */
+	snoozedAt: number;
+
+	/**
+	 * Number of milliseconds since the epoc (what Date.now() returns), or
+	 * undefined to snooze until the note gets new activity.
+	 */
+	until?: number;
+}
+
 export interface Note {
 	id: string;
 	url: string;
@@ -175,6 +188,12 @@ export interface Note {
 	 * when the note gets new activity.
 	 */
 	gitnewsPriorityOverride?: NotePriorityOverride;
+
+	/**
+	 * Set when the user snoozes the note to hide it from the unread list until
+	 * `until` passes or the note gets new activity, whichever comes first.
+	 */
+	gitnewsSnooze?: NoteSnooze;
 
 	/**
 	 * True if the latest comment on the note mentions the account's user.
@@ -322,7 +341,8 @@ export interface FetchErrorObject {
  */
 export type ContextMenuItem =
 	| { type: 'separator' }
-	| { id: string; label: string; enabled?: boolean };
+	| { id: string; label: string; enabled?: boolean }
+	| { label: string; submenu: ContextMenuItem[] };
 
 /**
  * A newer release of Gitnews that the app can update itself to.

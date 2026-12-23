@@ -16,6 +16,9 @@ const {
 	shouldShowMentionBadge,
 	serializeLowPriorityPatterns,
 	parseLowPriorityPatterns,
+	getSnoozeUntil,
+	getSnoozeDescription,
+	isSnoozeOver,
 } = require('../src/renderer/lib/helpers');
 
 describe('getErrorMessage()', function () {
@@ -234,6 +237,51 @@ describe('isNoteLowPriority()', function () {
 });
 
 describe('mergeNotifications()', function () {
+	it('keeps the snooze when a note has not been updated', function () {
+		const snooze = { snoozedAt: 1000, until: 5000 };
+		const prevNotes = [
+			{
+				id: 'a1',
+				gitnewsAccountId: 'acc',
+				unread: true,
+				updatedAt: '2026-10-01T12:00:00Z',
+				gitnewsSnooze: snooze,
+			},
+		];
+		const nextNotes = [
+			{
+				id: 'a1',
+				gitnewsAccountId: 'acc',
+				unread: true,
+				updatedAt: '2026-10-01T12:00:00Z',
+			},
+		];
+		const [merged] = mergeNotifications(prevNotes, nextNotes);
+		expect(merged.gitnewsSnooze).toEqual(snooze);
+	});
+
+	it('ends the snooze when a note has been updated', function () {
+		const prevNotes = [
+			{
+				id: 'a1',
+				gitnewsAccountId: 'acc',
+				unread: true,
+				updatedAt: '2026-10-01T12:00:00Z',
+				gitnewsSnooze: { snoozedAt: 1000 },
+			},
+		];
+		const nextNotes = [
+			{
+				id: 'a1',
+				gitnewsAccountId: 'acc',
+				unread: true,
+				updatedAt: '2026-10-01T13:00:00Z',
+			},
+		];
+		const [merged] = mergeNotifications(prevNotes, nextNotes);
+		expect(merged.gitnewsSnooze).toBeUndefined();
+	});
+
 	it('preserves dismissal data when a note has been updated', function () {
 		const prevNotes = [
 			{
@@ -1019,5 +1067,96 @@ describe('parseLowPriorityPatterns()', function () {
 		expect(() => parseLowPriorityPatterns(text)).toThrow(
 			'The file does not contain low priority patterns.'
 		);
+	});
+});
+
+describe('getSnoozeUntil()', function () {
+	// A Wednesday afternoon, local time.
+	const wednesday = new Date(2026, 11, 23, 15, 30).getTime();
+
+	it('adds an hour', function () {
+		expect(getSnoozeUntil('one-hour', wednesday)).toBe(
+			new Date(2026, 11, 23, 16, 30).getTime()
+		);
+	});
+
+	it('adds three hours', function () {
+		expect(getSnoozeUntil('three-hours', wednesday)).toBe(
+			new Date(2026, 11, 23, 18, 30).getTime()
+		);
+	});
+
+	it('ends tomorrow morning', function () {
+		expect(getSnoozeUntil('tomorrow', wednesday)).toBe(
+			new Date(2026, 11, 24, 9, 0).getTime()
+		);
+	});
+
+	it('ends tomorrow morning across a month boundary', function () {
+		const lastDay = new Date(2026, 11, 31, 22, 0).getTime();
+		expect(getSnoozeUntil('tomorrow', lastDay)).toBe(
+			new Date(2027, 0, 1, 9, 0).getTime()
+		);
+	});
+
+	it('ends next Monday morning', function () {
+		expect(getSnoozeUntil('next-week', wednesday)).toBe(
+			new Date(2026, 11, 28, 9, 0).getTime()
+		);
+	});
+
+	it('ends a week later when snoozed on a Monday', function () {
+		const monday = new Date(2026, 11, 28, 8, 0).getTime();
+		expect(getSnoozeUntil('next-week', monday)).toBe(
+			new Date(2027, 0, 4, 9, 0).getTime()
+		);
+	});
+
+	it('has no end time until new activity', function () {
+		expect(getSnoozeUntil('until-update', wednesday)).toBeUndefined();
+	});
+});
+
+describe('getSnoozeDescription()', function () {
+	const now = new Date(2026, 11, 23, 15, 30).getTime();
+
+	it('describes a snooze until new activity', function () {
+		expect(getSnoozeDescription(undefined, now)).toBe('until new activity');
+	});
+
+	it('shows only the time for a snooze ending today', function () {
+		const until = new Date(2026, 11, 23, 18, 30);
+		expect(getSnoozeDescription(until.getTime(), now)).toBe(
+			`until ${until.toLocaleTimeString(undefined, {
+				hour: 'numeric',
+				minute: '2-digit',
+			})}`
+		);
+	});
+
+	it('shows the weekday for a snooze ending this week', function () {
+		const until = new Date(2026, 11, 28, 9, 0);
+		expect(getSnoozeDescription(until.getTime(), now)).toMatch(
+			new RegExp(
+				`^until ${until.toLocaleDateString(undefined, { weekday: 'short' })} `
+			)
+		);
+	});
+});
+
+describe('isSnoozeOver()', function () {
+	it('is over once the end time has passed', function () {
+		const note = { gitnewsSnooze: { snoozedAt: 0, until: 1000 } };
+		expect(isSnoozeOver(note, 999)).toBe(false);
+		expect(isSnoozeOver(note, 1000)).toBe(true);
+	});
+
+	it('is never over for a snooze until new activity', function () {
+		const note = { gitnewsSnooze: { snoozedAt: 0 } };
+		expect(isSnoozeOver(note, Date.now())).toBe(false);
+	});
+
+	it('is not over for a note that is not snoozed', function () {
+		expect(isSnoozeOver({}, Date.now())).toBe(false);
 	});
 });

@@ -16,6 +16,7 @@ import type {
 	FetchErrorObject,
 	ContextMenuItem,
 	NotePriorityOverride,
+	NoteSnooze,
 	AppUpdate,
 } from '../shared-types';
 
@@ -27,6 +28,7 @@ export type {
 	FetchErrorObject,
 	ContextMenuItem,
 	NotePriorityOverride,
+	NoteSnooze,
 	AppUpdate,
 };
 
@@ -99,6 +101,7 @@ export interface AppReduxState {
 	 */
 	collapsedRepos: string[];
 	isLowPriorityCollapsed: boolean;
+	isSnoozedCollapsed: boolean;
 	isDetectedMentionsFilterEnabled: boolean;
 	dismissedFeatureTips: FeatureTipId[];
 	lastFeatureTipDismissedAt: false | number;
@@ -191,6 +194,26 @@ export type ActionSetGroupByRepoEnabled = {
 export type ActionSetRepoCollapsed = {
 	type: 'SET_REPO_COLLAPSED';
 	repo: string;
+	isCollapsed: boolean;
+};
+export type ActionSnoozeNote = {
+	type: 'SNOOZE_NOTE';
+	note: Note;
+	/**
+	 * When the snooze ends, or undefined to snooze until new activity.
+	 */
+	until?: number;
+};
+export type ActionUnsnoozeNote = { type: 'UNSNOOZE_NOTE'; note: Note };
+/**
+ * End every snooze whose time has passed.
+ */
+export type ActionWakeSnoozedNotes = {
+	type: 'WAKE_SNOOZED_NOTES';
+	now: number;
+};
+export type ActionSetSnoozedCollapsed = {
+	type: 'SET_SNOOZED_COLLAPSED';
 	isCollapsed: boolean;
 };
 export type ActionSetLowPriorityCollapsed = {
@@ -315,6 +338,10 @@ export type AppReduxAction =
 	| ActionSetGroupByRepoEnabled
 	| ActionSetRepoCollapsed
 	| ActionSetLowPriorityCollapsed
+	| ActionSnoozeNote
+	| ActionUnsnoozeNote
+	| ActionWakeSnoozedNotes
+	| ActionSetSnoozedCollapsed
 	| ActionSetDetectedMentionsFilterEnabled
 	| ActionDismissFeatureTip
 	| ActionResetFeatureTips;

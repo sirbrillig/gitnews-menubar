@@ -18,6 +18,7 @@ import {
 	setLowPriorityEnabled,
 	setRepoCollapsed,
 	setLowPriorityCollapsed,
+	setSnoozedCollapsed,
 } from '../lib/reducer';
 import { getFeatureTip } from '../lib/feature-tips';
 import { runWithViewTransition } from '../lib/view-transitions';
@@ -64,6 +65,7 @@ function NoNotifications() {
 export default function NotificationsArea({
 	newNotes,
 	readNotes,
+	snoozedNotes,
 	markRead,
 	muteRepo,
 	unmuteRepo,
@@ -82,6 +84,10 @@ export default function NotificationsArea({
 }: {
 	newNotes: Note[];
 	readNotes: Note[];
+	/**
+	 * Unread notes that are hidden from the unread list until their snooze ends.
+	 */
+	snoozedNotes: Note[];
 	markRead: MarkRead;
 	muteRepo: MuteRepo;
 	unmuteRepo: UnmuteRepo;
@@ -219,6 +225,9 @@ export default function NotificationsArea({
 	const isLowPriorityCollapsedSetting = useSelector(
 		(state: AppReduxState) => state.isLowPriorityCollapsed ?? false
 	);
+	const isSnoozedCollapsedSetting = useSelector(
+		(state: AppReduxState) => state.isSnoozedCollapsed ?? true
+	);
 	const newSinceOpenNoteIds = useSelector(
 		(state: AppReduxState) => state.newSinceOpenNoteIds ?? []
 	);
@@ -257,8 +266,13 @@ export default function NotificationsArea({
 		doesNoteMatchFilter(note, noteFilter);
 	const visibleUnreadNotes = newNotes.filter(isNoteVisible);
 	const visibleReadNotes = readNotes.filter(isNoteVisible);
+	const visibleSnoozedNotes = snoozedNotes.filter(isNoteVisible);
 	// Notes that would be shown if the search were cleared.
-	const hiddenBySearchCount = [...newNotes, ...readNotes].filter(
+	const hiddenBySearchCount = [
+		...newNotes,
+		...readNotes,
+		...snoozedNotes,
+	].filter(
 		(note) =>
 			doesNoteMatchFilter(note, noteFilter) &&
 			!doesNoteMatchSearch(note, searchValue)
@@ -389,6 +403,25 @@ export default function NotificationsArea({
 		lowPriorityDivider,
 		...(isLowPriorityCollapsed ? [] : lowPriorityNotes.map(renderNote)),
 	];
+	const isSnoozedCollapsed = !searchValue && isSnoozedCollapsedSetting;
+	const snoozedRows =
+		visibleSnoozedNotes.length > 0
+			? [
+					<NotesDivider
+						key="snoozed-divider"
+						label="Snoozed"
+						isCaps
+						count={visibleSnoozedNotes.length}
+						isCollapsed={isSnoozedCollapsed}
+						toggleCollapsed={() =>
+							runWithViewTransition(() =>
+								dispatch(setSnoozedCollapsed(!isSnoozedCollapsed))
+							)
+						}
+					/>,
+					...(isSnoozedCollapsed ? [] : visibleSnoozedNotes.map(renderNote)),
+				]
+			: [];
 	const readDivider = <NotesDivider key="read-divider" label="Read" isCaps />;
 
 	const noteRows: React.ReactNode[] = [];
@@ -423,7 +456,11 @@ export default function NotificationsArea({
 		if (lowPriorityNotes.length > 0) {
 			noteRows.push(...lowPriorityRows);
 		}
-		if (visibleUnreadNotes.length > 0 && visibleReadNotes.length > 0) {
+		noteRows.push(...snoozedRows);
+		if (
+			(visibleUnreadNotes.length > 0 || snoozedRows.length > 0) &&
+			visibleReadNotes.length > 0
+		) {
 			noteRows.push(readDivider);
 		}
 		noteRows.push(...visibleReadNotes.map(renderNote));
@@ -437,11 +474,15 @@ export default function NotificationsArea({
 		);
 		if (lowPriorityNotes.length > 0) {
 			noteRows.push(...lowPriorityRows);
-			// Without a divider, read notes would look like part of the low
-			// priority section.
-			if (visibleReadNotes.length > 0) {
-				noteRows.push(readDivider);
-			}
+		}
+		noteRows.push(...snoozedRows);
+		// Without a divider, read notes would look like part of the section
+		// above them.
+		if (
+			(lowPriorityNotes.length > 0 || snoozedRows.length > 0) &&
+			visibleReadNotes.length > 0
+		) {
+			noteRows.push(readDivider);
 		}
 		noteRows.push(...visibleReadNotes.map(renderNote));
 	}

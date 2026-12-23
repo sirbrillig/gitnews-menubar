@@ -79,6 +79,8 @@ export function mergeNotifications(
 				gitnewsDismissedReason: previousNote.gitnewsDismissedReason,
 				gitnewsDismissedCommentUrl: previousNote.gitnewsDismissedCommentUrl,
 				gitnewsPriorityOverride: previousNote.gitnewsPriorityOverride,
+				// New activity ends a snooze, so only keep it if nothing changed.
+				gitnewsSnooze: previousNote.gitnewsSnooze,
 				// Preserve local "mark as read" action if the note hasn't been updated.
 				// This prevents a race condition where marking a note as read locally
 				// gets overwritten by a fetch that completes before the API call to
@@ -103,6 +105,101 @@ export function mergeNotifications(
 		}
 		return note;
 	});
+}
+
+export type SnoozeChoice =
+	| 'one-hour'
+	| 'three-hours'
+	| 'tomorrow'
+	| 'next-week'
+	| 'until-update';
+
+export const SNOOZE_CHOICES: Array<{ id: SnoozeChoice; label: string }> = [
+	{ id: 'one-hour', label: 'For 1 hour' },
+	{ id: 'three-hours', label: 'For 3 hours' },
+	{ id: 'tomorrow', label: 'Until tomorrow morning' },
+	{ id: 'next-week', label: 'Until next week' },
+	{ id: 'until-update', label: 'Until there is new activity' },
+];
+
+/**
+ * The hour of the day that a snooze until a morning ends.
+ */
+const SNOOZE_MORNING_HOUR = 9;
+
+/**
+ * Return when a snooze chosen at `now` should end, in milliseconds since the
+ * epoch, or undefined if it only ends with new activity.
+ */
+export function getSnoozeUntil(
+	choice: SnoozeChoice,
+	now: number
+): number | undefined {
+	switch (choice) {
+		case 'one-hour':
+			return now + hoursToMs(1);
+		case 'three-hours':
+			return now + hoursToMs(3);
+		case 'tomorrow': {
+			const date = new Date(now);
+			date.setDate(date.getDate() + 1);
+			date.setHours(SNOOZE_MORNING_HOUR, 0, 0, 0);
+			return date.getTime();
+		}
+		case 'next-week': {
+			// The next Monday morning, a week away if today is Monday.
+			const date = new Date(now);
+			const daysUntilMonday = (8 - date.getDay()) % 7 || 7;
+			date.setDate(date.getDate() + daysUntilMonday);
+			date.setHours(SNOOZE_MORNING_HOUR, 0, 0, 0);
+			return date.getTime();
+		}
+		case 'until-update':
+			return undefined;
+	}
+}
+
+/**
+ * True if the note is snoozed until a time that has passed.
+ */
+export function isSnoozeOver(note: Note, now: number): boolean {
+	const until = note.gitnewsSnooze?.until;
+	return until !== undefined && until <= now;
+}
+
+export function isSnoozeChoice(value: string): value is SnoozeChoice {
+	return SNOOZE_CHOICES.some((choice) => choice.id === value);
+}
+
+/**
+ * Describe when a snooze ends, eg: "until 3:00 PM", "until Mon 9:00 AM".
+ */
+export function getSnoozeDescription(
+	until: number | undefined,
+	now: number
+): string {
+	if (until === undefined) {
+		return 'until new activity';
+	}
+	const untilDate = new Date(until);
+	const time = untilDate.toLocaleTimeString(undefined, {
+		hour: 'numeric',
+		minute: '2-digit',
+	});
+	if (untilDate.toDateString() === new Date(now).toDateString()) {
+		return `until ${time}`;
+	}
+	if (until - now < hoursToMs(24 * 6)) {
+		const weekday = untilDate.toLocaleDateString(undefined, {
+			weekday: 'short',
+		});
+		return `until ${weekday} ${time}`;
+	}
+	const date = untilDate.toLocaleDateString(undefined, {
+		month: 'short',
+		day: 'numeric',
+	});
+	return `until ${date} ${time}`;
 }
 
 /**

@@ -8,6 +8,7 @@ import {
 	DEFAULT_LOW_PRIORITY_WINDOW_HOURS,
 	getLowPriorityOptions,
 	getLowPriorityReason,
+	isSnoozeOver,
 } from '../lib/helpers';
 import {
 	AppReduxState,
@@ -45,6 +46,10 @@ import {
 	ActionSetGroupByRepoEnabled,
 	ActionSetRepoCollapsed,
 	ActionSetLowPriorityCollapsed,
+	ActionSnoozeNote,
+	ActionUnsnoozeNote,
+	ActionWakeSnoozedNotes,
+	ActionSetSnoozedCollapsed,
 	ActionSetDetectedMentionsFilterEnabled,
 	ActionSetHideClosed,
 	ActionSetHideLowPriority,
@@ -101,6 +106,7 @@ const initialState: AppReduxState = {
 	isGroupByRepoEnabled: false,
 	collapsedRepos: [],
 	isLowPriorityCollapsed: false,
+	isSnoozedCollapsed: true,
 	isDetectedMentionsFilterEnabled: true,
 	dismissedFeatureTips: [],
 	lastFeatureTipDismissedAt: false,
@@ -203,6 +209,7 @@ export function createReducer() {
 							? {
 									...note,
 									gitnewsMarkedUnread: true,
+									gitnewsSnooze: undefined,
 									// Marking a note unread means it matters, so drop a manual
 									// low priority.
 									gitnewsPriorityOverride:
@@ -256,6 +263,7 @@ export function createReducer() {
 									...note,
 									unread: false,
 									gitnewsMarkedUnread: false,
+									gitnewsSnooze: undefined,
 									gitnewsOpenedAt: Date.now(),
 									// Remember notes dismissed without being opened so that
 									// minor follow-up activity can be shown as low priority.
@@ -466,6 +474,55 @@ export function createReducer() {
 			}
 			case 'SET_LOW_PRIORITY_COLLAPSED':
 				return { ...state, isLowPriorityCollapsed: action.isCollapsed };
+			case 'SET_SNOOZED_COLLAPSED':
+				return { ...state, isSnoozedCollapsed: action.isCollapsed };
+			case 'SNOOZE_NOTE': {
+				const noteId = getNoteId(action.note);
+				const snooze = (note: Note): Note =>
+					getNoteId(note) === noteId
+						? {
+								...note,
+								gitnewsSeen: true,
+								gitnewsSnooze: { snoozedAt: Date.now(), until: action.until },
+							}
+						: note;
+				return {
+					...state,
+					notes: state.notes.map(snooze),
+					// Locally unread notes are restored from these copies if GitHub stops
+					// returning them, so they need the snooze too.
+					locallyUnreadNotes: (state.locallyUnreadNotes ?? []).map(snooze),
+				};
+			}
+			case 'UNSNOOZE_NOTE': {
+				const noteId = getNoteId(action.note);
+				const unsnooze = (note: Note): Note =>
+					getNoteId(note) === noteId
+						? { ...note, gitnewsSnooze: undefined }
+						: note;
+				return {
+					...state,
+					notes: state.notes.map(unsnooze),
+					locallyUnreadNotes: (state.locallyUnreadNotes ?? []).map(unsnooze),
+				};
+			}
+			case 'WAKE_SNOOZED_NOTES': {
+				const isAwake = (note: Note) => isSnoozeOver(note, action.now);
+				if (!state.notes.some(isAwake)) {
+					return state;
+				}
+				// A note coming back from a snooze should get the user's attention
+				// like a new one, so make it unseen.
+				const wake = (note: Note): Note =>
+					isAwake(note)
+						? { ...note, gitnewsSnooze: undefined, gitnewsSeen: false }
+						: note;
+				return {
+					...state,
+					notes: state.notes.map(wake),
+					locallyUnreadNotes: (state.locallyUnreadNotes ?? []).map(wake),
+				};
+			}
 			case 'SET_DETECTED_MENTIONS_FILTER_ENABLED':
 				return { ...state, isDetectedMentionsFilterEnabled: action.isEnabled };
 			case 'DISMISS_FEATURE_TIP': {
@@ -763,6 +820,24 @@ export function setRepoCollapsed(
 	isCollapsed: boolean
 ): ActionSetRepoCollapsed {
 	return { type: 'SET_REPO_COLLAPSED', repo, isCollapsed };
+}
+
+export function snoozeNote(note: Note, until?: number): ActionSnoozeNote {
+	return { type: 'SNOOZE_NOTE', note, until };
+}
+
+export function unsnoozeNote(note: Note): ActionUnsnoozeNote {
+	return { type: 'UNSNOOZE_NOTE', note };
+}
+
+export function wakeSnoozedNotes(now: number): ActionWakeSnoozedNotes {
+	return { type: 'WAKE_SNOOZED_NOTES', now };
+}
+
+export function setSnoozedCollapsed(
+	isCollapsed: boolean
+): ActionSetSnoozedCollapsed {
+	return { type: 'SET_SNOOZED_COLLAPSED', isCollapsed };
 }
 
 export function setLowPriorityCollapsed(

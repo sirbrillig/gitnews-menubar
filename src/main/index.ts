@@ -198,17 +198,23 @@ ipcMain.handle('context-menu:show', async (_event, items: unknown) => {
 		return null;
 	}
 	return new Promise<string | null>((resolve) => {
-		const template: Electron.MenuItemConstructorOptions[] = (
-			items as ContextMenuItem[]
-		).map((item) =>
-			'type' in item
-				? { type: 'separator' }
-				: {
-						label: item.label,
-						enabled: item.enabled ?? true,
-						click: () => resolve(item.id),
-					}
-		);
+		const buildTemplate = (
+			menuItems: ContextMenuItem[]
+		): Electron.MenuItemConstructorOptions[] =>
+			menuItems.map((item) => {
+				if ('type' in item) {
+					return { type: 'separator' };
+				}
+				if ('submenu' in item) {
+					return { label: item.label, submenu: buildTemplate(item.submenu) };
+				}
+				return {
+					label: item.label,
+					enabled: item.enabled ?? true,
+					click: () => resolve(item.id),
+				};
+			});
+		const template = buildTemplate(items as ContextMenuItem[]);
 		Menu.buildFromTemplate(template).popup({
 			window: bar.window,
 			// On macOS the menu can close before an item's click handler runs, so
