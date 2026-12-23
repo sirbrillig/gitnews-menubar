@@ -130,6 +130,14 @@ export const priorityLogMiddleware: Middleware<unknown, AppReduxState> =
 			window.electronApi.logMessage(userActionMessage, 'info');
 		}
 		const prevState = store.getState();
+		if (isAction(action) && action.type === 'UNDO_MARK_NOTES_READ') {
+			(prevState.recentlyMarkedRead?.notes ?? []).forEach((note) =>
+				window.electronApi.logMessage(
+					`Undid mark read: ${describeNote(note)}`,
+					'info'
+				)
+			);
+		}
 		const result = next(action);
 		const nextState = store.getState();
 		if (hasPriorityInputChanged(prevState, nextState)) {

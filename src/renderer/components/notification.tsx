@@ -153,7 +153,7 @@ export default function Notification({
 		setMuteRequested(false);
 		setUnsubscribeRequested(false);
 		setPreviewOpen(false);
-		runWithViewTransition(() => markRead(token, note));
+		runWithViewTransition(() => markRead(token, note, 'dismiss-keep-priority'));
 	};
 
 	const onClickMarkReadKeepPriority = (

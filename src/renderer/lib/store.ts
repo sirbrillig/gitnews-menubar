@@ -34,6 +34,7 @@ const persistedKeys: Array<keyof AppReduxState> = [
 	'isLowPriorityCollapsed',
 	'isSnoozedCollapsed',
 	'isDetectedMentionsFilterEnabled',
+	'isMarkReadUndoEnabled',
 	'dismissedFeatureTips',
 	'lastFeatureTipDismissedAt',
 	'selectedAccount',

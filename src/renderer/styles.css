@@ -1521,7 +1521,7 @@ header h1 {
 	border-radius: 20px;
 }
 
-.unsubscribed-notices {
+.undo-notices {
 	width: 100%;
 	padding: 4px 5px;
 	position: fixed;
@@ -1532,7 +1532,7 @@ header h1 {
 	z-index: 375;
 }
 
-.unsubscribed-notice {
+.undo-notice {
 	background-color: var(--bottom-bar-background-color);
 	color: var(--bottom-bar-text-color);
 	font-size: 0.9em;
@@ -1541,7 +1541,7 @@ header h1 {
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
-.unsubscribed-notice__body {
+.undo-notice__body {
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -1550,7 +1550,7 @@ header h1 {
 
 /* The title is a button, which can't be truncated as part of the surrounding
    text, so it is a flex item that truncates itself. */
-.unsubscribed-notice__message {
+.undo-notice__message {
 	flex: 1;
 	min-width: 0;
 	display: flex;
@@ -1559,11 +1559,11 @@ header h1 {
 	white-space: nowrap;
 }
 
-.unsubscribed-notice__prefix {
+.undo-notice__prefix {
 	flex-shrink: 0;
 }
 
-.unsubscribed-notice__link {
+.undo-notice__link {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -1578,7 +1578,13 @@ header h1 {
 	cursor: pointer;
 }
 
-.unsubscribed-notice__undo {
+.undo-notice__title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.undo-notice__undo {
 	flex-shrink: 0;
 	color: var(--bottom-bar-action-text-color);
 	background: none !important;
@@ -1589,7 +1595,7 @@ header h1 {
 	cursor: pointer;
 }
 
-.unsubscribed-notice__dismiss {
+.undo-notice__dismiss {
 	flex-shrink: 0;
 	display: flex;
 	background: none !important;
@@ -1598,21 +1604,21 @@ header h1 {
 	cursor: pointer;
 }
 
-.unsubscribed-notice__dismiss svg {
+.undo-notice__dismiss svg {
 	fill: var(--bottom-bar-text-color);
 	opacity: 0.75;
 }
 
-.unsubscribed-notice__dismiss:hover svg {
+.undo-notice__dismiss:hover svg {
 	opacity: 1;
 }
 
-.unsubscribed-notice__timer {
+.undo-notice__timer {
 	height: 3px;
 	background-color: rgba(255, 255, 255, 0.15);
 }
 
-.unsubscribed-notice__timer-bar {
+.undo-notice__timer-bar {
 	height: 100%;
 	background-color: var(--main-link-color);
 	transition-property: width;

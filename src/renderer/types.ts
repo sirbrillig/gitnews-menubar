@@ -91,6 +91,10 @@ export interface AppReduxState {
 	hideClosed: boolean;
 	hideLowPriority: boolean;
 	recentlyUnsubscribed: RecentlyUnsubscribedNote[];
+	/**
+	 * Notes recently marked read without being opened, so it can be undone.
+	 */
+	recentlyMarkedRead: RecentlyMarkedRead | undefined;
 	isLowPriorityEnabled: boolean;
 	lowPriorityTitlePatterns: LowPriorityTitlePatterns;
 	lowPriorityCommentPatterns: LowPriorityCommentPatterns;
@@ -103,6 +107,7 @@ export interface AppReduxState {
 	isLowPriorityCollapsed: boolean;
 	isSnoozedCollapsed: boolean;
 	isDetectedMentionsFilterEnabled: boolean;
+	isMarkReadUndoEnabled: boolean;
 	dismissedFeatureTips: FeatureTipId[];
 	lastFeatureTipDismissedAt: false | number;
 }
@@ -112,6 +117,18 @@ export interface AppReduxState {
  */
 export type FeatureTipId = 'low-priority' | 'group-by-repo';
 
+export interface RecentlyMarkedRead {
+	/**
+	 * Copies of the notes from before they were marked read.
+	 */
+	notes: Note[];
+
+	/**
+	 * When the most recent of the notes was marked read.
+	 */
+	markedReadAt: number;
+}
+
 export interface RecentlyUnsubscribedNote {
 	note: Note;
 	unsubscribedAt: number;
@@ -119,7 +136,13 @@ export interface RecentlyUnsubscribedNote {
 
 export type ActionMuteRepo = { type: 'MUTE_REPO'; repo: string };
 export type ActionUnmuteRepo = { type: 'UNMUTE_REPO'; repo: string };
-export type MarkReadSource = 'open' | 'dismiss';
+/**
+ * - open: the note was opened.
+ * - dismiss: marked read without opening it.
+ * - dismiss-keep-priority: marked read without opening it, but treated like
+ *   opening it so the next update is not shown as a minor follow-up.
+ */
+export type MarkReadSource = 'open' | 'dismiss' | 'dismiss-keep-priority';
 export type ActionMarkRead = {
 	type: 'MARK_NOTE_READ';
 	token: string;
@@ -127,6 +150,14 @@ export type ActionMarkRead = {
 	source?: MarkReadSource;
 };
 export type ActionMarkUnread = { type: 'MARK_NOTE_UNREAD'; note: Note };
+export type ActionSetMarkReadUndoEnabled = {
+	type: 'SET_MARK_READ_UNDO_ENABLED';
+	isEnabled: boolean;
+};
+export type ActionUndoMarkNotesRead = { type: 'UNDO_MARK_NOTES_READ' };
+export type ActionDismissMarkedReadNotice = {
+	type: 'DISMISS_MARKED_READ_NOTICE';
+};
 export type ActionSetNotePriority = {
 	type: 'SET_NOTE_PRIORITY';
 	note: Note;
@@ -300,6 +331,9 @@ export type AppReduxAction =
 	| ActionUnmuteRepo
 	| ActionMarkRead
 	| ActionMarkUnread
+	| ActionUndoMarkNotesRead
+	| ActionSetMarkReadUndoEnabled
+	| ActionDismissMarkedReadNotice
 	| ActionUnsubscribeNote
 	| ActionUndoUnsubscribeNote
 	| ActionDismissUnsubscribedNotice

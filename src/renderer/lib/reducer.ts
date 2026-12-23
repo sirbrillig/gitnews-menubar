@@ -26,7 +26,11 @@ import {
 	ActionMarkAllNotesSeen,
 	ActionClearErrors,
 	ActionMarkUnread,
+	ActionUndoMarkNotesRead,
+	ActionSetMarkReadUndoEnabled,
+	ActionDismissMarkedReadNotice,
 	ActionMarkRead,
+	RecentlyMarkedRead,
 	ActionUnmuteRepo,
 	ActionMuteRepo,
 	ActionInitToken,
@@ -62,6 +66,7 @@ import {
 	ActionResetFeatureTips,
 	FeatureTipId,
 } from '../types';
+import { MARKED_READ_NOTICE_DURATION_MS } from '../lib/constants';
 
 const defaultFetchInterval = secsToMs(120);
 
@@ -99,6 +104,7 @@ const initialState: AppReduxState = {
 	hideClosed: false,
 	hideLowPriority: false,
 	recentlyUnsubscribed: [],
+	recentlyMarkedRead: undefined,
 	isLowPriorityEnabled: false,
 	lowPriorityTitlePatterns: {},
 	lowPriorityCommentPatterns: {},
@@ -108,9 +114,39 @@ const initialState: AppReduxState = {
 	isLowPriorityCollapsed: false,
 	isSnoozedCollapsed: true,
 	isDetectedMentionsFilterEnabled: true,
+	isMarkReadUndoEnabled: true,
 	dismissedFeatureTips: [],
 	lastFeatureTipDismissedAt: false,
 };
+
+/**
+ * Add a note that is being marked read to the notes that can be undone. Notes
+ * marked read while the undo notice is still showing are added to it so that
+ * they can all be undone together.
+ */
+function getRecentlyMarkedRead(
+	state: AppReduxState,
+	action: ActionMarkRead
+): RecentlyMarkedRead | undefined {
+	const isUndoable =
+		(state.isMarkReadUndoEnabled ?? true) &&
+		(action.source === 'dismiss' || action.source === 'dismiss-keep-priority');
+	if (!isUndoable) {
+		return state.recentlyMarkedRead;
+	}
+	const noteId = getNoteId(action.note);
+	const previousNote = state.notes.find((note) => getNoteId(note) === noteId);
+	if (!previousNote) {
+		return state.recentlyMarkedRead;
+	}
+	const now = Date.now();
+	const recent = state.recentlyMarkedRead;
+	const earlierNotes =
+		recent && now - recent.markedReadAt < MARKED_READ_NOTICE_DURATION_MS
+			? recent.notes.filter((note) => getNoteId(note) !== noteId)
+			: [];
+	return { notes: [...earlierNotes, previousNote], markedReadAt: now };
+}
 
 function setAllAccountsValid(accounts: AccountInfo[]): AccountInfo[] {
 	return accounts.map((account) => {
@@ -257,6 +293,7 @@ export function createReducer() {
 				const isDismissed = action.source === 'dismiss';
 				return {
 					...state,
+					recentlyMarkedRead: getRecentlyMarkedRead(state, action),
 					notes: state.notes.map((note) =>
 						getNoteId(note) === noteId
 							? {
@@ -282,6 +319,42 @@ export function createReducer() {
 					),
 				};
 			}
+			case 'UNDO_MARK_NOTES_READ': {
+				const previousNotes = state.recentlyMarkedRead?.notes ?? [];
+				if (previousNotes.length === 0) {
+					return state;
+				}
+				// The notes were already marked read on GitHub, which cannot be
+				// reversed through the API, so keep them unread locally instead.
+				const restoredById = new Map(
+					previousNotes.map((note) => [
+						getNoteId(note),
+						{ ...note, gitnewsMarkedUnread: true },
+					])
+				);
+				const existingIds = new Set(state.notes.map(getNoteId));
+				return {
+					...state,
+					notes: [
+						...state.notes.map(
+							(note) => restoredById.get(getNoteId(note)) ?? note
+						),
+						// Notes that GitHub stopped returning in the meantime.
+						...[...restoredById.values()].filter(
+							(note) => !existingIds.has(getNoteId(note))
+						),
+					],
+					locallyUnreadNotes: [
+						...(state.locallyUnreadNotes ?? []).filter(
+							(note) => !restoredById.has(getNoteId(note))
+						),
+						...previousNotes,
+					],
+					recentlyMarkedRead: undefined,
+				};
+			}
+			case 'DISMISS_MARKED_READ_NOTICE':
+				return { ...state, recentlyMarkedRead: undefined };
 			case 'UNSUBSCRIBE_NOTE': {
 				const noteId = getNoteId(action.note);
 				return {
@@ -525,6 +598,14 @@ export function createReducer() {
 			}
 			case 'SET_DETECTED_MENTIONS_FILTER_ENABLED':
 				return { ...state, isDetectedMentionsFilterEnabled: action.isEnabled };
+			case 'SET_MARK_READ_UNDO_ENABLED':
+				return {
+					...state,
+					isMarkReadUndoEnabled: action.isEnabled,
+					recentlyMarkedRead: action.isEnabled
+						? state.recentlyMarkedRead
+						: undefined,
+				};
 			case 'DISMISS_FEATURE_TIP': {
 				const dismissedFeatureTips = state.dismissedFeatureTips ?? [];
 				if (dismissedFeatureTips.includes(action.tipId)) {
@@ -653,6 +734,20 @@ export function markRead(
 	source?: MarkReadSource
 ): ActionMarkRead {
 	return { type: 'MARK_NOTE_READ', token, note, source };
+}
+
+export function setMarkReadUndoEnabled(
+	isEnabled: boolean
+): ActionSetMarkReadUndoEnabled {
+	return { type: 'SET_MARK_READ_UNDO_ENABLED', isEnabled };
+}
+
+export function undoMarkNotesRead(): ActionUndoMarkNotesRead {
+	return { type: 'UNDO_MARK_NOTES_READ' };
+}
+
+export function dismissMarkedReadNotice(): ActionDismissMarkedReadNotice {
+	return { type: 'DISMISS_MARKED_READ_NOTICE' };
 }
 
 export function markUnread(note: Note): ActionMarkUnread {
