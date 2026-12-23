@@ -65,6 +65,64 @@ describe('reducer', function () {
 		});
 	});
 
+	describe('SET_REPO_COLLAPSED', function () {
+		it('collapses a repo', function () {
+			const action = {
+				type: 'SET_REPO_COLLAPSED',
+				repo: 'owner/b',
+				isCollapsed: true,
+			};
+			const result = reducer({ collapsedRepos: ['owner/a'] }, action);
+			expect(result.collapsedRepos).toEqual(['owner/a', 'owner/b']);
+		});
+
+		it('does not duplicate an already collapsed repo', function () {
+			const action = {
+				type: 'SET_REPO_COLLAPSED',
+				repo: 'owner/a',
+				isCollapsed: true,
+			};
+			const result = reducer({ collapsedRepos: ['owner/a'] }, action);
+			expect(result.collapsedRepos).toEqual(['owner/a']);
+		});
+
+		it('expands a repo', function () {
+			const action = {
+				type: 'SET_REPO_COLLAPSED',
+				repo: 'owner/a',
+				isCollapsed: false,
+			};
+			const result = reducer(
+				{ collapsedRepos: ['owner/a', 'owner/b'] },
+				action
+			);
+			expect(result.collapsedRepos).toEqual(['owner/b']);
+		});
+
+		it('works with state persisted before the setting existed', function () {
+			const action = {
+				type: 'SET_REPO_COLLAPSED',
+				repo: 'owner/a',
+				isCollapsed: true,
+			};
+			const result = reducer({}, action);
+			expect(result.collapsedRepos).toEqual(['owner/a']);
+		});
+	});
+
+	describe('SET_LOW_PRIORITY_COLLAPSED', function () {
+		it('is expanded by default', function () {
+			const result = reducer(undefined, { type: 'UNKNOWN' });
+			expect(result.isLowPriorityCollapsed).toBe(false);
+		});
+
+		it('changes the setting', function () {
+			const action = { type: 'SET_LOW_PRIORITY_COLLAPSED', isCollapsed: true };
+			const result = reducer({ isLowPriorityCollapsed: false }, action);
+			expect(result.isLowPriorityCollapsed).toBe(true);
+		});
+	});
+
 	describe('SET_HIDE_CLOSED', function () {
 		it('is disabled by default', function () {
 			const result = reducer(undefined, { type: 'UNKNOWN' });

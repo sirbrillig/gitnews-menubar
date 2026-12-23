@@ -94,6 +94,11 @@ export interface AppReduxState {
 	lowPriorityCommentPatterns: LowPriorityCommentPatterns;
 	lowPriorityWindowHours: number;
 	isGroupByRepoEnabled: boolean;
+	/**
+	 * Repos whose group is collapsed when grouping notes by repo.
+	 */
+	collapsedRepos: string[];
+	isLowPriorityCollapsed: boolean;
 	isDetectedMentionsFilterEnabled: boolean;
 	dismissedFeatureTips: FeatureTipId[];
 	lastFeatureTipDismissedAt: false | number;
@@ -182,6 +187,15 @@ export type ActionSetLowPriorityWindowHours = {
 export type ActionSetGroupByRepoEnabled = {
 	type: 'SET_GROUP_BY_REPO_ENABLED';
 	isEnabled: boolean;
+};
+export type ActionSetRepoCollapsed = {
+	type: 'SET_REPO_COLLAPSED';
+	repo: string;
+	isCollapsed: boolean;
+};
+export type ActionSetLowPriorityCollapsed = {
+	type: 'SET_LOW_PRIORITY_COLLAPSED';
+	isCollapsed: boolean;
 };
 export type ActionSetDetectedMentionsFilterEnabled = {
 	type: 'SET_DETECTED_MENTIONS_FILTER_ENABLED';
@@ -299,6 +313,8 @@ export type AppReduxAction =
 	| ActionSetNotePriority
 	| ActionRemoveNoteLowPriority
 	| ActionSetGroupByRepoEnabled
+	| ActionSetRepoCollapsed
+	| ActionSetLowPriorityCollapsed
 	| ActionSetDetectedMentionsFilterEnabled
 	| ActionDismissFeatureTip
 	| ActionResetFeatureTips;

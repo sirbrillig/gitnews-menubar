@@ -43,6 +43,8 @@ import {
 	MarkReadSource,
 	ActionSetLowPriorityEnabled,
 	ActionSetGroupByRepoEnabled,
+	ActionSetRepoCollapsed,
+	ActionSetLowPriorityCollapsed,
 	ActionSetDetectedMentionsFilterEnabled,
 	ActionSetHideClosed,
 	ActionSetHideLowPriority,
@@ -97,6 +99,8 @@ const initialState: AppReduxState = {
 	lowPriorityCommentPatterns: {},
 	lowPriorityWindowHours: DEFAULT_LOW_PRIORITY_WINDOW_HOURS,
 	isGroupByRepoEnabled: false,
+	collapsedRepos: [],
+	isLowPriorityCollapsed: false,
 	isDetectedMentionsFilterEnabled: true,
 	dismissedFeatureTips: [],
 	lastFeatureTipDismissedAt: false,
@@ -451,6 +455,17 @@ export function createReducer() {
 				return { ...state, lowPriorityWindowHours: action.hours };
 			case 'SET_GROUP_BY_REPO_ENABLED':
 				return { ...state, isGroupByRepoEnabled: action.isEnabled };
+			case 'SET_REPO_COLLAPSED': {
+				const collapsedRepos = (state.collapsedRepos ?? []).filter(
+					(repo) => repo !== action.repo
+				);
+				if (action.isCollapsed) {
+					collapsedRepos.push(action.repo);
+				}
+				return { ...state, collapsedRepos };
+			}
+			case 'SET_LOW_PRIORITY_COLLAPSED':
+				return { ...state, isLowPriorityCollapsed: action.isCollapsed };
 			case 'SET_DETECTED_MENTIONS_FILTER_ENABLED':
 				return { ...state, isDetectedMentionsFilterEnabled: action.isEnabled };
 			case 'DISMISS_FEATURE_TIP': {
@@ -741,6 +756,19 @@ export function setGroupByRepoEnabled(
 	isEnabled: boolean
 ): ActionSetGroupByRepoEnabled {
 	return { type: 'SET_GROUP_BY_REPO_ENABLED', isEnabled };
+}
+
+export function setRepoCollapsed(
+	repo: string,
+	isCollapsed: boolean
+): ActionSetRepoCollapsed {
+	return { type: 'SET_REPO_COLLAPSED', repo, isCollapsed };
+}
+
+export function setLowPriorityCollapsed(
+	isCollapsed: boolean
+): ActionSetLowPriorityCollapsed {
+	return { type: 'SET_LOW_PRIORITY_COLLAPSED', isCollapsed };
 }
 
 export function setDetectedMentionsFilterEnabled(

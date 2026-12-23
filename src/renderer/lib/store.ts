@@ -30,6 +30,8 @@ const persistedKeys: Array<keyof AppReduxState> = [
 	'lowPriorityCommentPatterns',
 	'lowPriorityWindowHours',
 	'isGroupByRepoEnabled',
+	'collapsedRepos',
+	'isLowPriorityCollapsed',
 	'isDetectedMentionsFilterEnabled',
 	'dismissedFeatureTips',
 	'lastFeatureTipDismissedAt',
