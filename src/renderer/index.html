@@ -8,6 +8,17 @@
 	text-align: center;
 }
 
+/* Show help even if the renderer script never starts. */
+.app-loading-help {
+	margin: 1em;
+	visibility: hidden;
+	animation: show-loading-help 0s 10s forwards;
+}
+
+@keyframes show-loading-help {
+	to { visibility: visible; }
+}
+
 .app-loading-spinner {
 	width: 40px;
 	height: 40px;
@@ -57,7 +68,13 @@
 				<div class="double-bounce1"></div>
 				<div class="double-bounce2"></div>
 			</div>
-			<div class="app-loading-text">Loading. Please wait...</div>
+			<div class="app-loading-text">
+				Loading. Please wait...
+				<div class="app-loading-help">
+					<p>If loading stalls, press Command-Q to quit, then reopen Gitnews.</p>
+					<button id="quit-loading" hidden>Quit Gitnews</button>
+				</div>
+			</div>
 		</div>
 	</body>
 </html>

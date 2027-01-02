@@ -16,7 +16,29 @@ interface AppWrapperProps {
 	children: React.ReactNode;
 }
 
+export function AppError({ quitApp }: { quitApp: () => void }) {
+	return (
+		<div className="app-loading-message app-loading-text" role="alert">
+			<h2>Gitnews ran into a problem.</h2>
+			<p>Press Command-Q to quit, then reopen Gitnews.</p>
+			<button className="btn--cancel quit-button" onClick={quitApp}>
+				Quit Gitnews
+			</button>
+		</div>
+	);
+}
+
 class AppWrapper extends React.Component<AppWrapperProps> {
+	state = { hasError: false };
+
+	static getDerivedStateFromError() {
+		return { hasError: true };
+	}
+
+	componentDidCatch() {
+		window.electronApi.logMessage('Failed to render Gitnews', 'error');
+	}
+
 	constructor(props: AppWrapperProps) {
 		super(props);
 		window.electronApi.onHide(() => {
@@ -32,6 +54,9 @@ class AppWrapper extends React.Component<AppWrapperProps> {
 	}
 
 	render() {
+		if (this.state.hasError) {
+			return <AppError quitApp={this.props.quitApp} />;
+		}
 		return this.props.children;
 	}
 }
